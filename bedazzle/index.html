@@ -215,7 +215,7 @@ function penDown(x, y) {
       Math.hypot(x - ended.last.x, y - ended.last.y) < R * 6) {
     current = ended.stroke; last = ended.last; ended = null; penMove(x, y); return;
   }
-  current = []; state.strokes.push(current); last = null; penMove(x, y);
+  current = []; current.t0 = performance.now(); state.strokes.push(current); last = null; penMove(x, y);
 }
 function penUp() {
   if (current && !current.length) state.strokes.pop();
@@ -308,9 +308,20 @@ async function renderText() {
     state.textGroup = null; redrawAll();
   }
   if (!text.trim() || !W) return;
+  const placed = await layoutGems(text);
+  if (token !== textToken || !placed.length) return;
+  // reveal as a sweep, left to right
+  const xs = placed.map(g => g.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const now = performance.now(), total = 1100;
+  const group = [];
+  for (const g of placed) { g.born = now + ((g.x - x0) / Math.max(1, x1 - x0)) * total + Math.random() * 120; group.push(g); state.pending.push(g); }
+  state.textGroup = group; state.strokes.unshift(group);
+}
+
+// where every stone goes for a piece of text, in the current theme
+async function layoutGems(text) {
   const fam = theme.font.replace(/"/g, '');
   try { await document.fonts.load(`100px "${fam}"`, text); } catch {}
-  if (token !== textToken) return;
   const font = `${theme.font}, "Kaiti SC", "STKaiti", "KaiTi", cursive`;
   const k = theme.mode === 'fill' ? .6 : .5;
   const w = Math.ceil(W * k), h = Math.ceil(H * k);
@@ -380,13 +391,75 @@ async function renderText() {
       }
     }
   }
-  if (token !== textToken) return;
-  // reveal as a sweep, left to right
-  const xs = placed.map(g => g.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
-  const now = performance.now(), total = 1100;
-  const group = [];
-  for (const g of placed) { g.born = now + ((g.x - x0) / Math.max(1, x1 - x0)) * total + Math.random() * 120; group.push(g); state.pending.push(g); }
-  state.textGroup = group; state.strokes.unshift(group);
+  return placed;
+}
+
+/* ---------- sprinkle: wiggle both hands' fingers → stones rain down and spell a word ---------- */
+const params = new URLSearchParams(location.search);
+const DEBUG = params.has('debug');
+const SPELL = params.get('spell') || 'in Seattle';
+const SPELL_SECONDS = 2.4;           // how long a steady sprinkle takes to finish the word
+const sprinkle = { active: false, tips: [], since: 0 };
+const falling = [];
+let spell = null;                    // { group, targets, next, loading }
+
+function spellAlive() { return spell && (spell.loading || state.strokes.includes(spell.group)); }
+async function startSpell() {
+  spell = { group: [], targets: [], next: 0, loading: true };
+  const s = spell;
+  const placed = await layoutGems(SPELL);
+  if (spell !== s) return;
+  // fill roughly left to right so the word reads as it forms
+  const span = W * .18;
+  s.targets = placed.map(g => ({ g, k: g.x + Math.random() * span })).sort((a, b) => a.k - b.k).map(o => o.g);
+  s.loading = false;
+  state.strokes.push(s.group);
+}
+let spawnDebt = 0;
+function emitSprinkle(now, dt) {
+  if (!sprinkle.active || !sprinkle.tips.length) return;
+  if (!spellAlive()) { startSpell(); return; }
+  if (spell.loading) return;
+  const left = spell.targets.length - spell.next;
+  // after the word is done, keep a light decorative rain going
+  const perSec = left > 0 ? spell.targets.length / SPELL_SECONDS : 14;
+  spawnDebt += perSec * dt / 1000;
+  while (spawnDebt >= 1) {
+    spawnDebt--;
+    const tip = sprinkle.tips[(Math.random() * sprinkle.tips.length) | 0];
+    const target = spell.next < spell.targets.length ? spell.targets[spell.next++] : null;
+    const r = target ? target.r : brushR() * .8;
+    falling.push({
+      g: { x: tip.x + (Math.random() - .5) * 8, y: tip.y, r, v: (Math.random() * VARIANTS) | 0 },
+      vx: (Math.random() - .5) * 2.4, vy: .5 + Math.random() * 2, t0: now,
+      fall: 220 + Math.random() * 380, target, home: null, spell,
+    });
+  }
+}
+const easeInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function stepFalling(now) {
+  for (let i = falling.length - 1; i >= 0; i--) {
+    const p = falling[i], g = p.g;
+    if (!p.home) {
+      g.x += p.vx; g.y += p.vy; p.vy += .32; p.vx *= .99;
+      if (p.target && now - p.t0 > p.fall) p.home = { x: g.x, y: g.y, t: now, dur: 520 + Math.random() * 260, bend: (Math.random() - .5) * 120 };
+      if (!p.target && g.y > H + 30) { falling.splice(i, 1); continue; }
+    } else {
+      const t = Math.min(1, (now - p.home.t) / p.home.dur), e = easeInOut(t);
+      const tx = p.target.x, ty = p.target.y;
+      g.x = p.home.x + (tx - p.home.x) * e + Math.sin(t * Math.PI) * p.home.bend;
+      g.y = p.home.y + (ty - p.home.y) * e - Math.sin(t * Math.PI) * Math.abs(p.home.bend) * .5;
+      if (t >= 1) {
+        falling.splice(i, 1);
+        if (p.spell !== spell || !state.strokes.includes(p.spell.group)) continue; // word was wiped meanwhile
+        const landed = { ...p.target, v: g.v, done: true };
+        p.spell.group.push(landed); drawGem(gctx, landed);
+        if (Math.random() < .12) spawnGlint(landed);
+        continue;
+      }
+    }
+    drawGem(fctx, g);
+  }
 }
 
 /* ---------- glints ---------- */
@@ -447,7 +520,7 @@ async function startCamera() {
     const fileset = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
     const opts = delegate => ({
       baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate },
-      runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .6, minHandPresenceConfidence: .6, minTrackingConfidence: .5,
+      runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .6, minHandPresenceConfidence: .6, minTrackingConfidence: .5,
     });
     try { landmarker = await HandLandmarker.createFromOptions(fileset, opts('GPU')); }
     catch { landmarker = await HandLandmarker.createFromOptions(fileset, opts('CPU')); }
@@ -468,6 +541,34 @@ function toScreen(p) {
   const vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(W / vw, H / vh);
   return { x: W - (p.x * vw * sc + (W - vw * sc) / 2), y: p.y * vh * sc + (H - vh * sc) / 2 };
 }
+// finger wiggle energy per hand: how much the fingertips move relative to the palm, frame to frame
+const SPRINKLE_ON = .07, SPRINKLE_OFF = .045, SPRINKLE_HOLD_MS = 220;
+const wiggle = new Map(); // key → { rel, energy, seen }
+function detectSprinkle(res, now) {
+  const all = res.landmarks || [];
+  const keys = new Set();
+  const tips = [];
+  let hot = 0;
+  all.forEach((lm, i) => {
+    const key = res.handedness?.[i]?.[0]?.categoryName || String(i);
+    keys.add(key);
+    const size = Math.max(1e-4, Math.hypot(lm[9].x - lm[0].x, lm[9].y - lm[0].y));
+    const rel = [4, 8, 12, 16, 20].map(t => [(lm[t].x - lm[9].x) / size, (lm[t].y - lm[9].y) / size]);
+    const w = wiggle.get(key) || { rel: null, energy: 0 };
+    if (w.rel) {
+      let m = 0; rel.forEach((r, j) => { m += Math.hypot(r[0] - w.rel[j][0], r[1] - w.rel[j][1]); });
+      w.energy = w.energy * .7 + (m / 5) * .3;
+    }
+    w.rel = rel; w.seen = now; wiggle.set(key, w);
+    if (w.energy > (sprinkle.active ? SPRINKLE_OFF : SPRINKLE_ON)) hot++;
+    for (const t of [4, 8, 12, 16, 20]) tips.push(toScreen(lm[t]));
+  });
+  for (const k of [...wiggle.keys()]) if (!keys.has(k)) wiggle.delete(k);
+  const both = all.length >= 2 && hot >= 2;
+  if (both) { sprinkle.since = sprinkle.since || now; } else sprinkle.since = 0;
+  sprinkle.active = both && now - sprinkle.since > (sprinkle.active ? 0 : SPRINKLE_HOLD_MS);
+  sprinkle.tips = tips;
+}
 const DRAW_ON_FRAMES = 2, DRAW_OFF_FRAMES = 6, LOST_GRACE_MS = 320, FIST_MS = 1500;
 function trackHand(now) {
   if (hand.present && now - hand.seen > LOST_GRACE_MS) {
@@ -477,8 +578,16 @@ function trackHand(now) {
   }
   if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
   lastVideoTime = video.currentTime;
-  const lm = landmarker.detectForVideo(video, now).landmarks?.[0];
-  if (!lm) return; // brief dropouts keep the pen where it is
+  const res = landmarker.detectForVideo(video, now);
+  const all = res.landmarks || [];
+  detectSprinkle(res, now);
+  if (!all.length) return; // brief dropouts keep the pen where it is
+  // the drawing hand is whichever index fingertip is nearest where the pen was
+  let lm = all[0];
+  if (all.length > 1 && hand.present) {
+    const dist = l => { const p = toScreen(l[8]); return Math.hypot(p.x - hand.x, p.y - hand.y); };
+    lm = dist(all[0]) <= dist(all[1]) ? all[0] : all[1];
+  }
   hand.seen = now;
   const raw = toScreen(lm[8]);
   hand.x = fx1.filter(raw.x, now); hand.y = fy1.filter(raw.y, now); hand.present = true;
@@ -502,9 +611,16 @@ function trackHand(now) {
       wipe(Math.sign(dx));
     }
   } else hand.palm = [];
-  if (wantsDraw) { hand.on++; hand.off = 0; } else { hand.off++; hand.on = 0; }
+  if (wantsDraw && !sprinkle.active) { hand.on++; hand.off = 0; } else { hand.off++; hand.on = 0; }
+  if (sprinkle.active && hand.drawing) {
+    // the wiggle started a stroke by accident: drop it if it is brand new
+    if (current && now - current.t0 < 600) { const s0 = current; penUp(); state.strokes = state.strokes.filter(x => x !== s0); state.pending = state.pending.filter(g => !s0.includes(g)); redrawAll(); ended = null; }
+    else penUp();
+    hand.drawing = false;
+  }
+  const onNeeded = all.length > 1 ? 5 : DRAW_ON_FRAMES; // two hands up: be slower to start drawing
 
-  if (!hand.drawing && hand.on >= DRAW_ON_FRAMES) { penDown(hand.x, hand.y); hand.drawing = true; }
+  if (!hand.drawing && hand.on >= onNeeded) { penDown(hand.x, hand.y); hand.drawing = true; }
   else if (hand.drawing && hand.off >= DRAW_OFF_FRAMES) { penUp(); hand.drawing = false; }
   else if (hand.drawing) penMove(hand.x, hand.y);
   hand.mode = hand.drawing ? 'draw' : fist ? 'fist' : 'hover';
@@ -532,6 +648,9 @@ function frame(now) {
   }
   state.pending = still;
 
+  emitSprinkle(now, Math.min(50, now - (frame.prev || now))); frame.prev = now;
+  stepFalling(now);
+
   // twinkle
   let total = 0; for (const s of state.strokes) total += s.length;
   const target = theme.glint === 'rays' ? Math.min(7, 2 + total / 250) : Math.min(18, total / 28);
@@ -549,6 +668,13 @@ function frame(now) {
     drawGem(fctx, f.g); return true;
   });
   fctx.globalCompositeOperation = 'source-over';
+
+  if (DEBUG) {
+    fctx.fillStyle = theme.ink; fctx.font = '12px ui-monospace, monospace';
+    let y = 18;
+    for (const [k, w] of wiggle) { fctx.fillText(`${k}: wiggle ${w.energy.toFixed(3)}`, 12, y); y += 16; }
+    fctx.fillText(`sprinkle ${sprinkle.active ? 'ON' : 'off'} · falling ${falling.length} · ${spell ? spell.next + '/' + spell.targets.length : '-'}`, 12, y);
+  }
 
   // cursor: a hairline ring, nothing else
   const cur = hand.present ? hand : mouse;
@@ -591,6 +717,7 @@ function wipe(dir) {
 }
 function clearAll() {
   state.strokes = []; state.pending = []; state.glints = []; state.textGroup = null; current = null; last = null; ended = null;
+  falling.length = 0; spell = null;
   textIn.value = ''; redrawAll();
 }
 function undo() {
