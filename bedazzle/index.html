@@ -22,7 +22,7 @@
   <video id="video" playsinline muted></video>
   <canvas id="gems"></canvas>
   <canvas id="fx" aria-label="Rhinestone canvas. Type to write, draw with a finger in the air, or with the mouse."></canvas>
-  <textarea id="text" aria-label="Text to bedazzle" spellcheck="false" autocomplete="off">bedazzled</textarea>
+  <textarea id="text" aria-label="Text to bedazzle" spellcheck="false" autocomplete="off"></textarea>
 
 <script type="module">
 /* ============================================================
@@ -39,7 +39,7 @@ const THEMES = [
 ];
 let theme = THEMES[0];
 
-const state = { strokes: [], pending: [], glints: [], textGroup: null };
+const state = { strokes: [], pending: [], glints: [], textGroup: null, flying: [] };
 
 /* ---------- canvases ---------- */
 const bgCv = document.getElementById('bg'), gemsCv = document.getElementById('gems'), fxCv = document.getElementById('fx');
@@ -421,7 +421,7 @@ function drawGlint(ctx, gl, now) {
 /* ---------- hand tracking ---------- */
 const video = document.getElementById('video');
 let landmarker = null, lastVideoTime = -1, camStarting = false;
-const hand = { present: false, seen: 0, x: 0, y: 0, mode: 'none', drawing: false, fistStart: 0, on: 0, off: 0 };
+const hand = { present: false, seen: 0, x: 0, y: 0, mode: 'none', drawing: false, fistStart: 0, on: 0, off: 0, palm: [], swipeAt: 0 };
 class OneEuro {
   constructor(minCutoff = 1.2, beta = .02, dCutoff = 1) { Object.assign(this, { minCutoff, beta, dCutoff, x: null, dx: 0, t: 0 }); }
   alpha(cutoff, dt) { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); }
@@ -489,6 +489,19 @@ function trackHand(now) {
     ? f.idx > 1.45 && f.idx > f.mid + .12 && f.idx > f.ring + .12
     : f.idx > 1.65 && f.mid < 1.45 && f.ring < 1.45;
   const fist = f.idx < 1.3 && f.mid < 1.3 && f.ring < 1.3 && f.pink < 1.35;
+
+  // wipe: open palm swiped fast sideways clears everything at once
+  const open = f.idx > 1.6 && f.mid > 1.6 && f.ring > 1.55 && f.pink > 1.45;
+  const pc = toScreen(lm[9]);
+  if (open && !hand.drawing) {
+    hand.palm.push({ x: pc.x, y: pc.y, t: now });
+    while (hand.palm.length && now - hand.palm[0].t > 380) hand.palm.shift();
+    const a = hand.palm[0], dx = pc.x - a.x, dy = pc.y - a.y;
+    if (Math.abs(dx) > W * .28 && Math.abs(dy) < Math.abs(dx) * .6 && now - hand.swipeAt > 1200) {
+      hand.swipeAt = now; hand.palm = [];
+      wipe(Math.sign(dx));
+    }
+  } else hand.palm = [];
   if (wantsDraw) { hand.on++; hand.off = 0; } else { hand.off++; hand.on = 0; }
 
   if (!hand.drawing && hand.on >= DRAW_ON_FRAMES) { penDown(hand.x, hand.y); hand.drawing = true; }
@@ -530,6 +543,12 @@ function frame(now) {
   fctx.globalCompositeOperation = theme.id === 'lucky' ? 'source-over' : 'lighter';
   state.glints = state.glints.filter(gl => drawGlint(fctx, gl, now));
   fctx.globalCompositeOperation = 'source-over';
+  state.flying = state.flying.filter(f => {
+    if (now >= f.t) { f.g.x += f.vx; f.g.y += f.vy; f.vy += .35; f.vx *= 1.03; }
+    if (f.g.x < -40 || f.g.x > W + 40 || f.g.y > H + 40) return false;
+    drawGem(fctx, f.g); return true;
+  });
+  fctx.globalCompositeOperation = 'source-over';
 
   // cursor: a hairline ring, nothing else
   const cur = hand.present ? hand : mouse;
@@ -561,6 +580,15 @@ const endPointer = () => { if (pointerDown) { pointerDown = false; penUp(); } if
 fxCv.addEventListener('pointerup', endPointer);
 fxCv.addEventListener('pointercancel', endPointer);
 
+// fling every stone off-screen in the swipe direction, then clear
+function wipe(dir) {
+  const now = performance.now();
+  for (const st of state.strokes) for (const g of st) {
+    if (!g.done && g.born > now) continue;
+    state.flying.push({ g, vx: dir * (14 + Math.random() * 16), vy: (Math.random() - .5) * 6, spin: 1, t: now + Math.abs((dir > 0 ? g.x : W - g.x)) / W * 160 });
+  }
+  clearAll();
+}
 function clearAll() {
   state.strokes = []; state.pending = []; state.glints = []; state.textGroup = null; current = null; last = null; ended = null;
   textIn.value = ''; redrawAll();
