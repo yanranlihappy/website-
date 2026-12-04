@@ -208,8 +208,20 @@ const brushR = () => Math.max(4.5, Math.min(9, Math.min(W, H) * .0085));
 let current = null, last = null;
 const makeGem = (x, y, r, delay = 0) => ({ x, y, r: r * (.97 + Math.random() * .06), v: (Math.random() * VARIANTS) | 0, born: performance.now() + delay, done: false });
 function queue(g) { current.push(g); state.pending.push(g); }
-function penDown(x, y) { current = []; state.strokes.push(current); last = null; penMove(x, y); }
-function penUp() { if (current && !current.length) state.strokes.pop(); current = null; last = null; }
+let ended = null; // { stroke, last, t } — the stroke that just ended, so a quick re-touch continues it
+function penDown(x, y) {
+  const R = brushR();
+  if (ended && performance.now() - ended.t < 500 && state.strokes.includes(ended.stroke) &&
+      Math.hypot(x - ended.last.x, y - ended.last.y) < R * 6) {
+    current = ended.stroke; last = ended.last; ended = null; penMove(x, y); return;
+  }
+  current = []; state.strokes.push(current); last = null; penMove(x, y);
+}
+function penUp() {
+  if (current && !current.length) state.strokes.pop();
+  else if (current) ended = { stroke: current, last, t: performance.now() };
+  current = null; last = null;
+}
 function penMove(x, y) {
   if (!current) return;
   const R = brushR();
@@ -409,7 +421,7 @@ function drawGlint(ctx, gl, now) {
 /* ---------- hand tracking ---------- */
 const video = document.getElementById('video');
 let landmarker = null, lastVideoTime = -1, camStarting = false;
-const hand = { present: false, x: 0, y: 0, mode: 'none', drawing: false, fistStart: 0, votes: [] };
+const hand = { present: false, seen: 0, x: 0, y: 0, mode: 'none', drawing: false, fistStart: 0, on: 0, off: 0 };
 class OneEuro {
   constructor(minCutoff = 1.2, beta = .02, dCutoff = 1) { Object.assign(this, { minCutoff, beta, dCutoff, x: null, dx: 0, t: 0 }); }
   alpha(cutoff, dt) { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); }
@@ -445,34 +457,48 @@ async function startCamera() {
   } finally { camStarting = false; }
 }
 const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-function classify(lm) {
-  const w = lm[0], ext = (tip, pip) => d2(lm[tip], w) > d2(lm[pip], w) * 1.12;
-  const idx = ext(8, 6), mid = ext(12, 10), ring = ext(16, 14), pink = ext(20, 18);
-  if (idx && !mid && !ring) return 'draw';
-  if (!idx && !mid && !ring && !pink) return 'fist';
-  return 'hover';
+// how straight each finger is: tip→wrist over knuckle→wrist, in 3D (≈2 straight, ≈1 curled)
+function fingerRatios(lm) {
+  const ar = video.videoWidth / Math.max(1, video.videoHeight);
+  const d3 = (a, b) => Math.hypot((a.x - b.x) * ar, a.y - b.y, (a.z - b.z) * ar);
+  const w = lm[0], r = (tip, mcp) => d3(lm[tip], w) / Math.max(1e-6, d3(lm[mcp], w));
+  return { idx: r(8, 5), mid: r(12, 9), ring: r(16, 13), pink: r(20, 17) };
 }
 function toScreen(p) {
   const vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(W / vw, H / vh);
   return { x: W - (p.x * vw * sc + (W - vw * sc) / 2), y: p.y * vh * sc + (H - vh * sc) / 2 };
 }
+const DRAW_ON_FRAMES = 2, DRAW_OFF_FRAMES = 6, LOST_GRACE_MS = 320, FIST_MS = 1500;
 function trackHand(now) {
+  if (hand.present && now - hand.seen > LOST_GRACE_MS) {
+    // hand really gone: lift the pen
+    hand.present = false; if (hand.drawing) { penUp(); hand.drawing = false; }
+    fx1.reset(); fy1.reset(); hand.on = hand.off = 0; hand.fistStart = 0;
+  }
   if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
   lastVideoTime = video.currentTime;
   const lm = landmarker.detectForVideo(video, now).landmarks?.[0];
-  if (!lm) {
-    if (hand.present) { hand.present = false; if (hand.drawing) { penUp(); hand.drawing = false; } fx1.reset(); fy1.reset(); }
-    hand.votes = []; hand.fistStart = 0; return;
-  }
+  if (!lm) return; // brief dropouts keep the pen where it is
+  hand.seen = now;
   const raw = toScreen(lm[8]);
   hand.x = fx1.filter(raw.x, now); hand.y = fy1.filter(raw.y, now); hand.present = true;
-  hand.votes.push(classify(lm)); if (hand.votes.length > 4) hand.votes.shift();
-  for (const m of ['draw', 'hover', 'fist']) if (hand.votes.filter(v => v === m).length >= 3) hand.mode = m;
-  if (hand.mode === 'draw') { if (!hand.drawing) { penDown(hand.x, hand.y); hand.drawing = true; } else penMove(hand.x, hand.y); }
-  else if (hand.drawing) { penUp(); hand.drawing = false; }
+
+  const f = fingerRatios(lm);
+  // strict to start, lenient to keep going
+  const wantsDraw = hand.drawing
+    ? f.idx > 1.45 && f.idx > f.mid + .12 && f.idx > f.ring + .12
+    : f.idx > 1.65 && f.mid < 1.45 && f.ring < 1.45;
+  const fist = f.idx < 1.3 && f.mid < 1.3 && f.ring < 1.3 && f.pink < 1.35;
+  if (wantsDraw) { hand.on++; hand.off = 0; } else { hand.off++; hand.on = 0; }
+
+  if (!hand.drawing && hand.on >= DRAW_ON_FRAMES) { penDown(hand.x, hand.y); hand.drawing = true; }
+  else if (hand.drawing && hand.off >= DRAW_OFF_FRAMES) { penUp(); hand.drawing = false; }
+  else if (hand.drawing) penMove(hand.x, hand.y);
+  hand.mode = hand.drawing ? 'draw' : fist ? 'fist' : 'hover';
+
   if (hand.mode === 'fist') {
     hand.fistStart = hand.fistStart || now;
-    if (now - hand.fistStart > 1500) { clearAll(); hand.fistStart = now + 1e6; }
+    if (now - hand.fistStart > FIST_MS) { clearAll(); hand.fistStart = now + 1e6; }
   } else hand.fistStart = 0;
 }
 
@@ -511,9 +537,9 @@ function frame(now) {
     const R = brushR(), drawing = hand.present ? hand.mode === 'draw' : pointerDown;
     fctx.strokeStyle = theme.ink; fctx.lineWidth = 1;
     fctx.beginPath(); fctx.arc(cur.x, cur.y, drawing ? R * .6 : R + 5, 0, Math.PI * 2); fctx.stroke();
-    if (hand.present && hand.mode === 'fist' && hand.fistStart && now - hand.fistStart < 1500) {
+    if (hand.present && hand.mode === 'fist' && hand.fistStart && now - hand.fistStart < FIST_MS) {
       fctx.lineWidth = 2;
-      fctx.beginPath(); fctx.arc(cur.x, cur.y, R + 12, -Math.PI / 2, -Math.PI / 2 + (now - hand.fistStart) / 1500 * Math.PI * 2); fctx.stroke();
+      fctx.beginPath(); fctx.arc(cur.x, cur.y, R + 12, -Math.PI / 2, -Math.PI / 2 + (now - hand.fistStart) / FIST_MS * Math.PI * 2); fctx.stroke();
     }
   }
 }
@@ -536,7 +562,7 @@ fxCv.addEventListener('pointerup', endPointer);
 fxCv.addEventListener('pointercancel', endPointer);
 
 function clearAll() {
-  state.strokes = []; state.pending = []; state.glints = []; state.textGroup = null; current = null; last = null;
+  state.strokes = []; state.pending = []; state.glints = []; state.textGroup = null; current = null; last = null; ended = null;
   textIn.value = ''; redrawAll();
 }
 function undo() {
