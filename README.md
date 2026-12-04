@@ -29,3 +29,11 @@ Deploys as-is to GitHub Pages, Netlify or Vercel.
 - `src/main.js` — camera views, pixel/grade post-processing, movement
 - `src/ui.js` — Dock, Dynamic Island, bottom sheet
 - `vendor/three.module.min.js` — three.js r170 (MIT)
+
+## Bedazzle Air (`/bedazzle/`)
+
+Write in the air with hand gestures and every stroke turns into rhinestones. Uses MediaPipe Hand Landmarker (loaded from CDN) and needs camera permission (https or localhost).
+
+- ☝️ index finger only → draw · ✌️ / open palm → move without drawing · ✊ fist for 1.5 s → clear
+- No camera? Draw with a mouse or finger.
+- Type text and press 💎 to get it in rhinestone script.

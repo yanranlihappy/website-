@@ -1,0 +1,856 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Bedazzle Air ✦ 隔空镶钻写字</title>
+<meta name="description" content="用手势在空中写字，每一笔都是闪闪发光的水钻。" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Dancing+Script:wght@700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --glass: rgba(30, 10, 40, .55);
+    --line: rgba(255, 220, 245, .22);
+    --ink: #fff4fb;
+    --muted: #d9b8d0;
+    --accent: #ff5fb8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body {
+    font-family: Inter, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(1200px 800px at 20% 10%, #5a1d5e 0%, transparent 60%),
+      radial-gradient(1000px 700px at 90% 90%, #2b0f4a 0%, transparent 60%),
+      #1a0820;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  /* velvet grain */
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .18; z-index: 0;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E");
+  }
+  body.light {
+    --glass: rgba(255, 255, 255, .62);
+    --line: rgba(60, 30, 70, .13);
+    --ink: #2a2330;
+    --muted: #7a6f82;
+    background: radial-gradient(1200px 900px at 50% 40%, #f1f1f4 0%, #dcdce2 100%);
+  }
+  body.light::before { opacity: .35; mix-blend-mode: multiply; }
+  body.light .brand h1 {
+    background-image: linear-gradient(100deg, #b05cd6 0%, #ff6fae 25%, #43b8d8 50%, #e0a21a 75%, #b05cd6 100%);
+    filter: drop-shadow(0 1px 0 rgba(255,255,255,.8));
+  }
+  body.light button.sw { box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+  body.light .sw.sel { border-color: #2a2330; }
+  video {
+    position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover;
+    transform: scaleX(-1); opacity: 0; transition: opacity .6s; z-index: 1;
+    filter: saturate(.7) contrast(1.05);
+  }
+  video.on { opacity: var(--cam, .32); }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #gems { z-index: 2; }
+  #fx { z-index: 3; touch-action: none; cursor: crosshair; }
+
+  .brand {
+    position: fixed; top: 18px; left: 22px; z-index: 10; pointer-events: none;
+  }
+  .brand h1 {
+    margin: 0; font-family: "Bagel Fat One", system-ui; font-weight: 400; font-size: 30px; letter-spacing: .5px;
+    background: linear-gradient(100deg, #fff 0%, #ffc2e6 25%, #b9f0ff 50%, #fff2a8 75%, #fff 100%);
+    background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+    animation: shimmer 4s linear infinite; filter: drop-shadow(0 2px 8px rgba(255, 95, 184, .45));
+  }
+  .brand p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+
+  .hint {
+    position: fixed; top: 16px; right: 16px; z-index: 10;
+    background: var(--glass); border: 1px solid var(--line); border-radius: 16px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    padding: 12px 14px; font-size: 13px; line-height: 1.75; min-width: 210px;
+  }
+  .hint b { font-weight: 700; }
+  .hint .row { display: flex; gap: 8px; align-items: center; }
+  .hint .emo { width: 22px; text-align: center; font-size: 16px; }
+  .status {
+    margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line);
+    display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #777; box-shadow: 0 0 0 3px rgba(255,255,255,.06); }
+  .dot.live { background: #5dff9b; }
+  .dot.draw { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+
+  .dock {
+    position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+    z-index: 10; display: flex; flex-direction: column; gap: 8px; align-items: center;
+    width: min(900px, calc(100vw - 24px));
+  }
+  .bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+    background: var(--glass); border: 1px solid var(--line); border-radius: 999px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    padding: 8px 10px; width: 100%;
+  }
+  button, .btn {
+    font: inherit; font-size: 13px; font-weight: 600; color: var(--ink);
+    background: rgba(255,255,255,.08); border: 1px solid var(--line); border-radius: 999px;
+    padding: 8px 13px; cursor: pointer; white-space: nowrap; transition: background .15s, transform .1s;
+  }
+  button:hover { background: rgba(255,255,255,.16); }
+  button:active { transform: scale(.96); }
+  button.primary {
+    background: linear-gradient(135deg, #ff5fb8, #b45cff); border-color: transparent;
+    box-shadow: 0 4px 18px rgba(255, 95, 184, .45);
+  }
+  .sep { width: 1px; height: 22px; background: var(--line); }
+  .swatches { display: flex; gap: 6px; }
+  .sw {
+    width: 26px; height: 26px; border-radius: 50%; padding: 0; border: 2px solid transparent;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.4);
+  }
+  .sw.sel { border-color: #fff; transform: scale(1.12); }
+  label.size { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  input[type=range] { width: 90px; accent-color: var(--accent); }
+  .textrow { display: flex; gap: 8px; width: 100%; }
+  .textrow input {
+    flex: 1; min-width: 0; font: inherit; font-size: 14px; color: var(--ink);
+    background: var(--glass); border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; outline: none;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); user-select: text; -webkit-user-select: text;
+  }
+  .textrow input::placeholder { color: var(--muted); }
+  .textrow input:focus { border-color: rgba(255, 95, 184, .7); }
+  .toast {
+    position: fixed; left: 50%; top: 22px; transform: translate(-50%, -20px); z-index: 20;
+    background: var(--glass); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px;
+    font-size: 13px; opacity: 0; transition: .3s; pointer-events: none; backdrop-filter: blur(14px);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  @media (max-width: 640px) {
+    .hint { display: none; }
+    .brand h1 { font-size: 22px; }
+  }
+</style>
+</head>
+<body class="light">
+  <video id="video" playsinline muted></video>
+  <canvas id="gems"></canvas>
+  <canvas id="fx" aria-label="镶钻画布：用手势、鼠标或手指书写"></canvas>
+
+  <div class="brand">
+    <h1>Bedazzle Air ✦</h1>
+    <p>隔空写字，每一笔都是水钻 💎</p>
+  </div>
+
+  <div class="hint" id="hint">
+    <div class="row"><span class="emo">☝️</span><span><b>只伸食指</b> → 落笔镶钻</span></div>
+    <div class="row"><span class="emo">✌️</span><span><b>比耶 / 张开手</b> → 抬笔移动</span></div>
+    <div class="row"><span class="emo">✊</span><span><b>握拳 1.5 秒</b> → 清空</span></div>
+    <div class="row"><span class="emo">🖱️</span><span>没摄像头？鼠标/手指直接画</span></div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">摄像头未开启</span></div>
+  </div>
+
+  <div class="dock">
+    <div class="textrow">
+      <input id="text" maxlength="40" placeholder="输入文字，一键镶钻（比如 bedazzled）" value="my bedazzled library" />
+      <button class="primary" id="bedazzleBtn">💎 镶钻！</button>
+    </div>
+    <div class="bar">
+      <button class="primary" id="camBtn">📷 开启手势</button>
+      <span class="sep"></span>
+      <div class="swatches" id="swatches"></div>
+      <label class="size">钻大小 <input id="size" type="range" min="5" max="24" value="11" /></label>
+      <span class="sep"></span>
+      <button id="themeBtn" title="切换背景">🌗 背景</button>
+      <button id="undoBtn">↶ 撤销</button>
+      <button id="clearBtn">🗑 清空</button>
+      <button id="saveBtn">⬇ 保存</button>
+      <button id="soundBtn" title="声音">🔔</button>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+<script type="module">
+/* ---------- palettes ---------- */
+// pearl / star / heart are the odds of a special stone appearing in a stroke
+const PALETTES = {
+  pastel:  { name: '马卡龙幻彩', pearl: .07, star: .03, heart: .015,
+             colors: ['#f6f7fb', '#eef2f7', '#c9b6f2', '#a6e3d0', '#ffc9a8', '#f7b6d2', '#b6dcf7', '#fff1a8', '#c4c9ff', '#9b6ae8', '#ff7a7a', '#ffa23a', '#5fd08a', '#5aa9ff'] },
+  pink:    { name: 'Y2K 粉', pearl: .08, star: .02, heart: .04,
+             colors: ['#ff4fa8', '#ff8ccf', '#ffd1ec', '#e0218a', '#ffffff', '#c86bff', '#ffb3d9'] },
+  ab:      { name: '水晶 AB', ab: true, pearl: .1, star: .025, heart: .01,
+             colors: ['#ffffff', '#f2fbff', '#fff4fb', '#eef0ff', '#f9fff2'] },
+  rainbow: { name: '彩虹', pearl: .03, star: .03, heart: .02,
+             colors: ['#ff3b5c', '#ff9a1f', '#ffe14d', '#3ddc84', '#2fb6ff', '#8b5cff', '#ff5fd2'] },
+  gold:    { name: '金色派对', pearl: .12, star: .05, heart: .01,
+             colors: ['#f6c945', '#e0a21a', '#fff1b8', '#ffffff', '#c98a12'] },
+};
+const SWATCH_BG = {
+  pastel: 'conic-gradient(#c9b6f2, #a6e3d0, #ffc9a8, #f7b6d2, #b6dcf7, #fff1a8, #c9b6f2)',
+  pink: 'radial-gradient(circle at 35% 30%, #fff, #ff4fa8 55%, #9e0f5c)',
+  ab: 'conic-gradient(from 30deg, #ffd6f0, #d6f3ff, #fff5c2, #e0d6ff, #ffd6f0)',
+  rainbow: 'conic-gradient(#ff3b5c, #ff9a1f, #ffe14d, #3ddc84, #2fb6ff, #8b5cff, #ff3b5c)',
+  gold: 'radial-gradient(circle at 35% 30%, #fff8d8, #f6c945 50%, #9a6a08)',
+};
+
+const state = {
+  palette: 'pastel',
+  size: 11,
+  sound: true,
+  strokes: [],     // array of arrays of gems (committed + pending)
+  pending: [],     // gems still popping in
+  glints: [],
+  dust: [],
+};
+
+/* ---------- canvases ---------- */
+const gemsCv = document.getElementById('gems');
+const fxCv = document.getElementById('fx');
+const gctx = gemsCv.getContext('2d');
+const fctx = fxCv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  for (const c of [gemsCv, fxCv]) { c.width = W * DPR; c.height = H * DPR; }
+  gctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  fctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  spriteCache.clear();
+  redrawAll();
+}
+
+/* ---------- color helpers ---------- */
+const hex2rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const WHITE = [255, 255, 255], BLACK = [0, 0, 0];
+
+/* ---------- gem sprites (flat-back rhinestones) ---------- */
+const spriteCache = new Map();
+function shapePath(c, kind, r) {
+  c.beginPath();
+  if (kind === 'star') {
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r * .46 : r;
+      i ? c.lineTo(Math.cos(a) * rad, Math.sin(a) * rad) : c.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    c.closePath();
+  } else if (kind === 'heart') {
+    c.moveTo(0, r * .9);
+    c.bezierCurveTo(-r * 1.35, -r * .05, -r * .65, -r * 1.05, 0, -r * .42);
+    c.bezierCurveTo(r * .65, -r * 1.05, r * 1.35, -r * .05, 0, r * .9);
+    c.closePath();
+  } else c.arc(0, 0, r, 0, Math.PI * 2);
+}
+
+function gemSprite(r, color, kind, ab, rot) {
+  const rr = Math.max(2, Math.round(r * 2) / 2);
+  const rotQ = kind === 'round' || kind === 'pearl' ? 0 : Math.round(rot * 8) / 8;
+  const key = `${rr}|${color}|${kind}|${ab ? 1 : 0}|${rotQ}`;
+  let s = spriteCache.get(key);
+  if (s) return s;
+  const pad = rr * .6 + 3;
+  const size = Math.ceil((rr * 2 + pad * 2) * DPR);
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const c = cv.getContext('2d');
+  c.scale(DPR, DPR);
+  c.translate(rr + pad, rr + pad);
+  c.rotate(rotQ);
+  const base = hex2rgb(color);
+  const light = mix(base, WHITE, .55), deep = mix(base, BLACK, .38);
+
+  // soft contact shadow on the paper
+  c.save();
+  c.shadowColor = 'rgba(40,20,50,.38)'; c.shadowBlur = rr * .55; c.shadowOffsetY = rr * .22;
+  c.fillStyle = css(mix(base, BLACK, .1)); shapePath(c, kind, rr); c.fill();
+  c.restore();
+
+  if (kind === 'pearl') {
+    const pg = c.createRadialGradient(-rr * .35, -rr * .4, rr * .05, 0, 0, rr * 1.05);
+    pg.addColorStop(0, '#ffffff'); pg.addColorStop(.45, '#f7f2ee'); pg.addColorStop(.85, '#d9d0d6'); pg.addColorStop(1, '#b8aebd');
+    c.fillStyle = pg; shapePath(c, kind, rr); c.fill();
+    c.globalCompositeOperation = 'soft-light';
+    const ir = c.createLinearGradient(-rr, rr, rr, -rr);
+    ir.addColorStop(0, '#ffc8e6'); ir.addColorStop(.5, '#c8f0ff'); ir.addColorStop(1, '#fff3c8');
+    c.fillStyle = ir; shapePath(c, kind, rr); c.fill();
+    c.globalCompositeOperation = 'source-over';
+  } else {
+    c.save();
+    shapePath(c, kind, rr); c.clip();
+    // foil back: bright edge, glassy core
+    const sg = c.createRadialGradient(-rr * .25, -rr * .3, rr * .05, 0, 0, rr * 1.05);
+    sg.addColorStop(0, css(mix(base, WHITE, .8)));
+    sg.addColorStop(.45, css(base));
+    sg.addColorStop(.85, css(deep));
+    sg.addColorStop(1, css(light));
+    c.fillStyle = sg; c.fillRect(-rr * 1.5, -rr * 1.5, rr * 3, rr * 3);
+
+    if (kind === 'round') {
+      const N = 16;
+      for (let i = 0; i < N; i++) {
+        const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2, mid = (a0 + a1) / 2;
+        const lit = (Math.cos(mid - Math.PI * 1.25) + 1) / 2;
+        c.beginPath(); c.moveTo(0, 0);
+        c.lineTo(Math.cos(a0) * rr * 1.1, Math.sin(a0) * rr * 1.1);
+        c.lineTo(Math.cos(a1) * rr * 1.1, Math.sin(a1) * rr * 1.1); c.closePath();
+        c.fillStyle = i % 2 ? `rgba(255,255,255,${.08 + lit * .3})` : `rgba(0,0,0,${.04 + (1 - lit) * .16})`;
+        c.fill();
+      }
+      c.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8 * Math.PI * 2 + Math.PI / 8, x = Math.cos(a) * rr * .52, y = Math.sin(a) * rr * .52;
+        i ? c.lineTo(x, y) : c.moveTo(x, y);
+      }
+      c.closePath();
+      const tg = c.createLinearGradient(-rr * .5, -rr * .5, rr * .5, rr * .5);
+      tg.addColorStop(0, css(mix(base, WHITE, .75), .9)); tg.addColorStop(1, css(base, .3));
+      c.fillStyle = tg; c.fill();
+      c.strokeStyle = 'rgba(255,255,255,.45)'; c.lineWidth = Math.max(.5, rr * .05); c.stroke();
+    } else {
+      // star / heart: facets from centre to each vertex, split light/dark
+      const pts = [];
+      if (kind === 'star') for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? rr * .46 : rr; pts.push([Math.cos(a) * rad, Math.sin(a) * rad]);
+      } else for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; pts.push([Math.cos(a) * rr * 1.3, Math.sin(a) * rr * 1.3]); }
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i], q = pts[(i + 1) % pts.length];
+        const mid = Math.atan2(p[1] + q[1], p[0] + q[0]);
+        const lit = (Math.cos(mid - Math.PI * 1.25) + 1) / 2;
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.closePath();
+        c.fillStyle = i % 2 ? `rgba(255,255,255,${.1 + lit * .35})` : `rgba(0,0,0,${.03 + (1 - lit) * .2})`;
+        c.fill();
+      }
+    }
+    if (c.createConicGradient) {
+      const cg = c.createConicGradient(Math.random() * 6, 0, 0);
+      const rb = ['#ff7ad9', '#7af0ff', '#fff27a', '#a98bff', '#7affb5', '#ff7ad9'];
+      rb.forEach((col, i) => cg.addColorStop(i / (rb.length - 1), col));
+      c.globalCompositeOperation = ab ? 'multiply' : 'overlay';
+      c.globalAlpha = ab ? .4 : .2;
+      c.fillStyle = cg; c.fillRect(-rr * 1.5, -rr * 1.5, rr * 3, rr * 3);
+      c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    }
+    c.restore();
+    c.strokeStyle = css(mix(base, WHITE, .7), .8); c.lineWidth = Math.max(.6, rr * .06);
+    shapePath(c, kind, rr * .97); c.stroke();
+  }
+  // specular highlights (fixed light from top-left, undo rotation)
+  c.rotate(-rotQ);
+  c.save();
+  c.translate(-rr * .36, -rr * .42); c.rotate(-.7);
+  const hg = c.createRadialGradient(0, 0, 0, 0, 0, rr * .3);
+  hg.addColorStop(0, 'rgba(255,255,255,.95)'); hg.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = hg; c.scale(1, .55); c.beginPath(); c.arc(0, 0, rr * .3, 0, Math.PI * 2); c.fill();
+  c.restore();
+  c.fillStyle = 'rgba(255,255,255,.7)';
+  c.beginPath(); c.arc(rr * .34, rr * .38, rr * .07, 0, Math.PI * 2); c.fill();
+
+  s = { cv, off: rr + pad };
+  spriteCache.set(key, s);
+  return s;
+}
+
+function drawGem(ctx, g, scale = 1) {
+  const s = gemSprite(g.r, g.color, g.kind, g.ab, g.rot);
+  const sz = s.cv.width / DPR;
+  if (scale === 1) { ctx.drawImage(s.cv, g.x - s.off, g.y - s.off, sz, sz); return; }
+  ctx.save(); ctx.translate(g.x, g.y); ctx.scale(scale, scale);
+  ctx.drawImage(s.cv, -s.off, -s.off, sz, sz); ctx.restore();
+}
+
+function redrawAll() {
+  gctx.clearRect(0, 0, W, H);
+  for (const st of state.strokes) for (const g of st) if (g.done) drawGem(gctx, g);
+}
+
+/* ---------- placing gems ---------- */
+const pick = a => a[(Math.random() * a.length) | 0];
+let current = null;  // current stroke
+let last = null;     // last placed gem {x, y, r}
+
+// mostly small stones, some medium, a few big ones — like hand-glued rhinestones
+function stoneSize(R) {
+  const u = Math.random();
+  return R * (u < .68 ? .7 + Math.random() * .3 : u < .92 ? 1.05 + Math.random() * .3 : 1.45 + Math.random() * .3);
+}
+function makeGem(x, y, r, delay = 0, forceKind) {
+  const p = PALETTES[state.palette];
+  let kind = forceKind;
+  if (!kind) {
+    const u = Math.random();
+    kind = u < p.star ? 'star' : u < p.star + p.heart ? 'heart' : u < p.star + p.heart + p.pearl ? 'pearl' : 'round';
+  }
+  if (kind === 'star' || kind === 'heart') r *= 1.35;
+  return { x, y, r, kind, color: pick(p.colors), ab: !!p.ab, rot: (Math.random() - .5) * .9,
+           born: performance.now() + delay, done: false };
+}
+function queue(g) { current.push(g); state.pending.push(g); }
+
+function penDown(x, y) {
+  current = [];
+  state.strokes.push(current);
+  last = null;
+  penMove(x, y);
+}
+function penUp() {
+  if (current && current.length === 0) state.strokes.pop();
+  current = null; last = null;
+}
+let nextR = 0;
+function penMove(x, y) {
+  if (!current) return;
+  const R = state.size;
+  if (!last) {
+    const g = makeGem(x, y, stoneSize(R)); queue(g);
+    last = g; nextR = stoneSize(R); chime(); return;
+  }
+  let dx = x - last.x, dy = y - last.y, dist = Math.hypot(dx, dy);
+  let d = (last.r + nextR) * 1.06;
+  while (dist >= d) {
+    const g = makeGem(last.x + dx / dist * d, last.y + dy / dist * d, nextR);
+    // star/heart grew a bit: nudge forward so it doesn't overlap
+    if (g.r > nextR) { const extra = g.r - nextR; g.x += dx / dist * extra; g.y += dy / dist * extra; }
+    queue(g); last = g; nextR = stoneSize(R);
+    dx = x - last.x; dy = y - last.y; dist = Math.hypot(dx, dy);
+    d = (last.r + nextR) * 1.06;
+    chime();
+  }
+}
+
+/* ---------- bedazzle typed text: script font → skeleton → one line of stones ---------- */
+function thin(img, w, h) { // Zhang–Suen thinning, img is Uint8Array of 0/1
+  const del = [];
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let pass = 0; pass < 2; pass++) {
+      del.length = 0;
+      for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+        const i = y * w + x;
+        if (!img[i]) continue;
+        const p2 = img[i - w], p3 = img[i - w + 1], p4 = img[i + 1], p5 = img[i + w + 1],
+              p6 = img[i + w], p7 = img[i + w - 1], p8 = img[i - 1], p9 = img[i - w - 1];
+        const B = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
+        if (B < 2 || B > 6) continue;
+        const A = (!p2 && p3) + (!p3 && p4) + (!p4 && p5) + (!p5 && p6) + (!p6 && p7) + (!p7 && p8) + (!p8 && p9) + (!p9 && p2);
+        if (A !== 1) continue;
+        if (pass === 0 ? (p2 && p4 && p6) || (p4 && p6 && p8) : (p2 && p4 && p8) || (p2 && p6 && p8)) continue;
+        del.push(i);
+      }
+      for (const i of del) img[i] = 0;
+      if (del.length) changed = true;
+    }
+  }
+  return img;
+}
+
+function layoutLines(c, text, maxW, maxH, font) {
+  const words = text.split(/\s+/);
+  let best = null;
+  for (let n = 1; n <= Math.min(3, words.length); n++) {
+    // split words into n roughly equal lines
+    const lines = [], per = Math.ceil(words.length / n);
+    for (let i = 0; i < words.length; i += per) lines.push(words.slice(i, i + per).join(' '));
+    let fs = Math.min(maxH / (lines.length * 1.05), 260);
+    c.font = `700 ${fs}px ${font}`;
+    const mw = Math.max(...lines.map(l => c.measureText(l).width));
+    if (mw > maxW) fs *= maxW / mw;
+    if (!best || fs > best.fs * 1.15) best = { lines, fs };
+  }
+  return best;
+}
+
+async function bedazzleText(text) {
+  text = text.trim();
+  if (!text) return;
+  const font = '"Dancing Script", "Kaiti SC", "STKaiti", "KaiTi", cursive';
+  try { await document.fonts.load(`700 100px "Dancing Script"`, text); } catch {}
+  const k = .5; // work at half resolution for the thinning pass
+  const w = Math.ceil(W * k), h = Math.ceil(H * k);
+  const off = document.createElement('canvas'); off.width = w; off.height = h;
+  const c = off.getContext('2d');
+  const topRoom = 80, bottomRoom = 150, areaH = H - topRoom - bottomRoom;
+  const { lines, fs } = layoutLines(c, text, W * .84, areaH * .95, font);
+  c.font = `700 ${fs * k}px ${font}`;
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000';
+  const lh = fs * 1.02, cy = topRoom + areaH / 2;
+  lines.forEach((l, i) => c.fillText(l, (W / 2) * k, (cy + (i - (lines.length - 1) / 2) * lh) * k));
+
+  const data = c.getImageData(0, 0, w, h).data;
+  const img = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) img[i] = data[i * 4 + 3] > 110 ? 1 : 0;
+  thin(img, w, h);
+
+  // stone size follows the lettering size and the slider
+  const R = Math.max(3.5, Math.min(fs * .032, 15)) * (state.size / 11);
+
+  // trace skeleton pixels into paths, starting from endpoints, left to right
+  const nbr = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1];
+  const order = [-w, 1, w, -1, -w - 1, -w + 1, w - 1, w + 1]; // prefer straight steps
+  const deg = i => nbr.reduce((s, o) => s + img[i + o], 0);
+  const pixels = [];
+  for (let i = 0; i < w * h; i++) if (img[i]) pixels.push(i);
+  pixels.sort((a, b) => (deg(a) === 1 ? 0 : 1) - (deg(b) === 1 ? 0 : 1) || (a % w) - (b % w));
+  const seen = new Uint8Array(w * h);
+
+  const placed = [], cell = R * 4, grid = new Map();
+  const gkey = (x, y) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`;
+  const fits = (x, y, r) => {
+    const cx = Math.floor(x / cell), cy2 = Math.floor(y / cell);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      for (const g of grid.get(`${cx + a},${cy2 + b}`) || []) if (Math.hypot(g.x - x, g.y - y) < (g.r + r) * 1.0) return false;
+    }
+    return true;
+  };
+  const add = g => { placed.push(g); const kk = gkey(g.x, g.y); (grid.get(kk) || grid.set(kk, []).get(kk)).push(g); };
+
+  for (const start of pixels) {
+    if (seen[start]) continue;
+    let i = start, prev = null, nr = stoneSize(R);
+    while (i != null) {
+      seen[i] = 1;
+      const x = (i % w) / k, y = Math.floor(i / w) / k;
+      const need = prev ? (prev.r + nr) * 1.06 : 0;
+      if ((!prev || Math.hypot(x - prev.x, y - prev.y) >= need) && fits(x, y, nr)) {
+        const g = makeGem(x, y, nr); g.r = Math.min(g.r, nr * 1.15);
+        add(g); prev = g; nr = stoneSize(R);
+      }
+      let nx = null;
+      for (const o of order) if (img[i + o] && !seen[i + o]) { nx = i + o; break; }
+      i = nx;
+    }
+  }
+
+  // a few loose stars & hearts scattered around, like the poster
+  if (placed.length) {
+    const xs = placed.map(g => g.x), ys = placed.map(g => g.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    for (let t = 0, n = 0; t < 60 && n < 5; t++) {
+      const x = x0 - 30 + Math.random() * (x1 - x0 + 60), y = y0 - 30 + Math.random() * (y1 - y0 + 60);
+      const r = R * 1.3;
+      if (fits(x, y, r * 2.2)) { add(makeGem(x, y, r, 0, Math.random() < .75 ? 'star' : 'heart')); n++; }
+    }
+  }
+
+  current = []; state.strokes.push(current);
+  const N = placed.length, total = Math.min(2600, 600 + N * 4);
+  placed.forEach((g, idx) => { g.born = performance.now() + (idx / N) * total; queue(g); });
+  current = null;
+  for (let i = 0; i < 14; i++) setTimeout(() => chime(true), i * total / 14);
+}
+
+/* ---------- glints & dust ---------- */
+function spawnGlint(g, big = false) {
+  state.glints.push({ x: g.x - g.r * .3, y: g.y - g.r * .35, s: g.r * (big ? 2 : 1 + Math.random() * 1.1), t: performance.now(), life: 500 + Math.random() * 500, rot: Math.random() * .5 });
+}
+function drawGlint(ctx, gl, now) {
+  const p = Math.max(0, (now - gl.t) / gl.life);
+  if (p >= 1) return false;
+  if (p === 0) return true;
+  const k = Math.sin(p * Math.PI);
+  const s = gl.s * k;
+  ctx.save(); ctx.translate(gl.x, gl.y); ctx.rotate(gl.rot + p * .6);
+  const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, s * .8);
+  halo.addColorStop(0, `rgba(255,255,255,${.7 * k})`); halo.addColorStop(1, 'rgba(255,240,255,0)');
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, s * .8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = `rgba(255,255,255,${.95 * k})`;
+  ctx.beginPath();
+  const w = s * .09;
+  ctx.moveTo(0, -s); ctx.quadraticCurveTo(w, -w, s, 0); ctx.quadraticCurveTo(w, w, 0, s);
+  ctx.quadraticCurveTo(-w, w, -s, 0); ctx.quadraticCurveTo(-w, -w, 0, -s); ctx.fill();
+  ctx.rotate(Math.PI / 4); ctx.scale(.45, .45);
+  ctx.beginPath();
+  ctx.moveTo(0, -s); ctx.quadraticCurveTo(w, -w, s, 0); ctx.quadraticCurveTo(w, w, 0, s);
+  ctx.quadraticCurveTo(-w, w, -s, 0); ctx.quadraticCurveTo(-w, -w, 0, -s); ctx.fill();
+  ctx.restore();
+  return true;
+}
+function spawnDust(x, y) {
+  const p = PALETTES[state.palette];
+  for (let i = 0; i < 2; i++) state.dust.push({
+    x, y, vx: (Math.random() - .5) * 1.6, vy: (Math.random() - .2) * 1.6,
+    r: .8 + Math.random() * 1.8, c: pick(p.colors), t: performance.now(), life: 500 + Math.random() * 500,
+  });
+}
+
+/* ---------- sound ---------- */
+let actx = null, lastChime = 0;
+const NOTES = [1318.5, 1568, 1760, 2093, 2349.3, 2637, 3136];
+function chime(force) {
+  if (!state.sound) return;
+  const now = performance.now();
+  if (!force && now - lastChime < 70) return;
+  lastChime = now;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = actx.currentTime;
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = pick(NOTES);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.035, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.3);
+  } catch {}
+}
+
+/* ---------- hand tracking ---------- */
+const video = document.getElementById('video');
+const dot = document.getElementById('dot');
+const statusText = document.getElementById('statusText');
+let landmarker = null, lastVideoTime = -1;
+const hand = { present: false, x: 0, y: 0, mode: 'none', drawing: false, fistStart: 0, votes: [] };
+
+class OneEuro {
+  constructor(minCutoff = 1.2, beta = 0.02, dCutoff = 1) { Object.assign(this, { minCutoff, beta, dCutoff, x: null, dx: 0, t: 0 }); }
+  alpha(cutoff, dt) { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); }
+  filter(v, t) {
+    if (this.x === null) { this.x = v; this.t = t; return v; }
+    const dt = Math.max(1e-3, (t - this.t) / 1000); this.t = t;
+    const dx = (v - this.x) / dt;
+    this.dx += this.alpha(this.dCutoff, dt) * (dx - this.dx);
+    const cutoff = this.minCutoff + this.beta * Math.abs(this.dx);
+    this.x += this.alpha(cutoff, dt) * (v - this.x);
+    return this.x;
+  }
+  reset() { this.x = null; this.dx = 0; }
+}
+const fx1 = new OneEuro(), fy1 = new OneEuro();
+
+async function startCamera() {
+  const btn = document.getElementById('camBtn');
+  if (video.srcObject) { // toggle camera visibility
+    video.classList.toggle('on');
+    btn.textContent = video.classList.contains('on') ? '🙈 隐藏画面' : '👀 显示画面';
+    return;
+  }
+  btn.textContent = '⏳ 加载中…'; btn.disabled = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    video.classList.add('on');
+    setStatus('', '正在加载手势模型…');
+    const { FilesetResolver, HandLandmarker } = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const fileset = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    const opts = delegate => ({
+      baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate },
+      runningMode: 'VIDEO', numHands: 1,
+      minHandDetectionConfidence: .6, minHandPresenceConfidence: .6, minTrackingConfidence: .5,
+    });
+    try { landmarker = await HandLandmarker.createFromOptions(fileset, opts('GPU')); }
+    catch { landmarker = await HandLandmarker.createFromOptions(fileset, opts('CPU')); }
+    setStatus('live', '把手举到镜头前 ☝️');
+    btn.textContent = '🙈 隐藏画面';
+    toast('手势已开启 ✨ 伸出食指开始写');
+  } catch (e) {
+    console.error(e);
+    setStatus('', '摄像头不可用，用鼠标画吧');
+    btn.textContent = '📷 开启手势';
+    toast('无法打开摄像头：' + (e.name === 'NotAllowedError' ? '没有权限' : e.message));
+    if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+  } finally { btn.disabled = false; }
+}
+
+function setStatus(cls, text) { dot.className = 'dot ' + cls; statusText.textContent = text; }
+
+const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function classify(lm) {
+  const w = lm[0];
+  const ext = (tip, pip) => d2(lm[tip], w) > d2(lm[pip], w) * 1.12;
+  const idx = ext(8, 6), mid = ext(12, 10), ring = ext(16, 14), pink = ext(20, 18);
+  const n = idx + mid + ring + pink;
+  if (idx && !mid && !ring) return 'draw';
+  if (n === 0) return 'fist';
+  return 'hover';
+}
+
+function toScreen(p) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const sc = Math.max(W / vw, H / vh);
+  const ox = (W - vw * sc) / 2, oy = (H - vh * sc) / 2;
+  return { x: W - (p.x * vw * sc + ox), y: p.y * vh * sc + oy };
+}
+
+function trackHand(now) {
+  if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
+  lastVideoTime = video.currentTime;
+  const res = landmarker.detectForVideo(video, now);
+  const lm = res.landmarks && res.landmarks[0];
+  if (!lm) {
+    if (hand.present) { hand.present = false; if (hand.drawing) { penUp(); hand.drawing = false; } fx1.reset(); fy1.reset(); }
+    hand.votes = []; hand.fistStart = 0;
+    setStatus('live', '把手举到镜头前 ☝️');
+    return;
+  }
+  const raw = toScreen(lm[8]);
+  hand.x = fx1.filter(raw.x, now); hand.y = fy1.filter(raw.y, now);
+  hand.present = true;
+
+  // debounce the gesture: majority of the last 4 frames
+  hand.votes.push(classify(lm)); if (hand.votes.length > 4) hand.votes.shift();
+  const count = m => hand.votes.filter(v => v === m).length;
+  let mode = hand.mode;
+  for (const m of ['draw', 'hover', 'fist']) if (count(m) >= 3) mode = m;
+  hand.mode = mode;
+
+  if (mode === 'draw') {
+    if (!hand.drawing) { penDown(hand.x, hand.y); hand.drawing = true; }
+    else penMove(hand.x, hand.y);
+    spawnDust(hand.x, hand.y);
+    setStatus('draw', '☝️ 镶钻中…');
+  } else {
+    if (hand.drawing) { penUp(); hand.drawing = false; }
+    setStatus('live', mode === 'fist' ? '✊ 继续握拳以清空…' : '✌️ 抬笔移动');
+  }
+  if (mode === 'fist') {
+    hand.fistStart = hand.fistStart || now;
+    if (now - hand.fistStart > 1500) { clearAll(); hand.fistStart = now + 100000; }
+  } else hand.fistStart = 0;
+}
+
+/* ---------- main loop ---------- */
+function frame(now) {
+  requestAnimationFrame(frame);
+  trackHand(now);
+  fctx.clearRect(0, 0, W, H);
+
+  // pop-in animation for new gems
+  const still = [];
+  for (const g of state.pending) {
+    const t = (now - g.born) / 260;
+    if (t < 0) { still.push(g); continue; }
+    if (t >= 1) { g.done = true; drawGem(gctx, g); if (Math.random() < .1) spawnGlint(g); continue; }
+    const c1 = 1.70158, c3 = c1 + 1, e = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); // easeOutBack
+    drawGem(fctx, g, Math.max(.01, e));
+    still.push(g);
+  }
+  state.pending = still;
+
+  // random sparkles across finished gems
+  const all = state.strokes;
+  let total = 0; for (const s of all) total += s.length;
+  if (total) {
+    const n = Math.min(4, total * 0.006) ;
+    let k = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
+    while (k--) {
+      const s = pick(all); if (!s.length) continue;
+      const g = pick(s); if (g.done) spawnGlint(g, Math.random() < .08);
+    }
+  }
+  fctx.globalCompositeOperation = 'lighter';
+  state.glints = state.glints.filter(gl => drawGlint(fctx, gl, now));
+  state.dust = state.dust.filter(d => {
+    const p = Math.max(0, (now - d.t) / d.life); if (p >= 1) return false;
+    d.x += d.vx; d.y += d.vy; d.vy += .03;
+    fctx.fillStyle = css(hex2rgb(d.c), 1 - p);
+    fctx.beginPath(); fctx.arc(d.x, d.y, d.r * (1 - p * .5), 0, Math.PI * 2); fctx.fill();
+    return true;
+  });
+  fctx.globalCompositeOperation = 'source-over';
+
+  // hand cursor
+  if (hand.present) {
+    const R = state.size;
+    fctx.save();
+    fctx.lineWidth = 2;
+    fctx.strokeStyle = hand.mode === 'draw' ? '#ff5fb8' : 'rgba(255,255,255,.85)';
+    fctx.shadowColor = hand.mode === 'draw' ? '#ff5fb8' : 'rgba(255,255,255,.6)'; fctx.shadowBlur = 12;
+    fctx.beginPath(); fctx.arc(hand.x, hand.y, R + 6, 0, Math.PI * 2); fctx.stroke();
+    if (hand.mode !== 'draw') { fctx.fillStyle = 'rgba(255,255,255,.9)'; fctx.beginPath(); fctx.arc(hand.x, hand.y, 3, 0, Math.PI * 2); fctx.fill(); }
+    if (hand.mode === 'fist' && hand.fistStart && now - hand.fistStart < 1500) {
+      const p = (now - hand.fistStart) / 1500;
+      fctx.strokeStyle = '#ffd24d'; fctx.lineWidth = 4; fctx.shadowColor = '#ffd24d';
+      fctx.beginPath(); fctx.arc(hand.x, hand.y, R + 16, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); fctx.stroke();
+    }
+    fctx.restore();
+  }
+}
+
+/* ---------- pointer fallback ---------- */
+let pointerDown = false;
+fxCv.addEventListener('pointerdown', e => { pointerDown = true; fxCv.setPointerCapture(e.pointerId); penDown(e.clientX, e.clientY); });
+fxCv.addEventListener('pointermove', e => {
+  if (!pointerDown) return;
+  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+  for (const ev of evs) penMove(ev.clientX, ev.clientY);
+  spawnDust(e.clientX, e.clientY);
+});
+const endPointer = () => { if (pointerDown) { pointerDown = false; penUp(); } };
+fxCv.addEventListener('pointerup', endPointer);
+fxCv.addEventListener('pointercancel', endPointer);
+
+/* ---------- actions ---------- */
+function clearAll() {
+  // fling every gem as a glint burst, then wipe
+  for (const s of state.strokes) for (const g of s) if (Math.random() < .15) spawnGlint(g, true);
+  state.strokes = []; state.pending = []; current = null; last = null;
+  redrawAll(); toast('已清空 ✨');
+}
+function undo() {
+  if (current) return;
+  const s = state.strokes.pop();
+  if (!s) return;
+  state.pending = state.pending.filter(g => !s.includes(g));
+  redrawAll();
+}
+function save() {
+  const out = document.createElement('canvas');
+  out.width = W * DPR; out.height = H * DPR;
+  const c = out.getContext('2d');
+  const bg = c.createRadialGradient(out.width * .3, out.height * .2, 0, out.width * .5, out.height * .5, Math.max(out.width, out.height) * .8);
+  const lightBg = document.body.classList.contains('light');
+  bg.addColorStop(0, lightBg ? '#f1f1f4' : '#5a1d5e'); bg.addColorStop(1, lightBg ? '#dcdce2' : '#1a0820');
+  c.fillStyle = bg; c.fillRect(0, 0, out.width, out.height);
+  c.drawImage(gemsCv, 0, 0);
+  c.drawImage(fxCv, 0, 0);
+  const a = document.createElement('a');
+  a.download = 'bedazzled.png'; a.href = out.toDataURL('image/png'); a.click();
+  toast('已保存 bedazzled.png 💎');
+}
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ---------- UI wiring ---------- */
+const sw = document.getElementById('swatches');
+for (const [k, p] of Object.entries(PALETTES)) {
+  const b = document.createElement('button');
+  b.className = 'sw' + (k === state.palette ? ' sel' : '');
+  b.title = p.name; b.setAttribute('aria-label', p.name);
+  b.style.background = SWATCH_BG[k];
+  b.onclick = () => { state.palette = k; [...sw.children].forEach(x => x.classList.remove('sel')); b.classList.add('sel'); toast(p.name); };
+  sw.appendChild(b);
+}
+document.getElementById('size').oninput = e => state.size = +e.target.value;
+document.getElementById('camBtn').onclick = startCamera;
+document.getElementById('undoBtn').onclick = undo;
+document.getElementById('clearBtn').onclick = clearAll;
+document.getElementById('saveBtn').onclick = save;
+document.getElementById('themeBtn').onclick = () => { document.body.classList.toggle('light'); toast(document.body.classList.contains('light') ? '纸面 🤍' : '丝绒 💜'); };
+const soundBtn = document.getElementById('soundBtn');
+soundBtn.onclick = () => { state.sound = !state.sound; soundBtn.textContent = state.sound ? '🔔' : '🔕'; };
+const textIn = document.getElementById('text');
+document.getElementById('bedazzleBtn').onclick = () => bedazzleText(textIn.value);
+textIn.addEventListener('keydown', e => { if (e.key === 'Enter') bedazzleText(textIn.value); e.stopPropagation(); });
+window.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); undo(); }
+});
+
+window.addEventListener('resize', resize);
+resize();
+requestAnimationFrame(frame);
+// first impression: the word itself, bedazzled
+document.fonts.ready.then(() => setTimeout(() => bedazzleText(textIn.value), 300));
+</script>
+</body>
+</html>
