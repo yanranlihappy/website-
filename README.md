@@ -37,4 +37,4 @@ A blank page, no UI. Type and the words appear in rhinestones. Draw in the air w
 - Type to write · Enter for a new line · `Tab` to switch theme (`?theme=stella|lucky|noir`)
 - ☝️ index finger only → draw · ✌️ / open palm → move · ✊ fist for 1.5 s → clear
 - `Esc` clear · `⌘/Ctrl+Z` undo the last drawn stroke · `⌘/Ctrl+S` save PNG · `` ` `` show/hide the camera feed
-- The camera starts on the first click (needs https or localhost). Hand tracking: MediaPipe Hand Landmarker from CDN.
+- The camera starts on load and shows you, tinted to the theme; `` ` `` hides it (needs https or localhost). Hand tracking: MediaPipe Hand Landmarker from CDN.

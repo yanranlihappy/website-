@@ -12,7 +12,7 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: #1d6fe0; }
   canvas, video { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   video { object-fit: cover; transform: scaleX(-1); opacity: 0; transition: opacity .5s; mix-blend-mode: luminosity; }
-  video.on { opacity: .16; }
+  video.on { opacity: var(--cam, .55); }
   #fx { touch-action: none; cursor: none; }
   textarea { position: fixed; left: -9999px; top: 0; width: 10px; height: 10px; opacity: 0; }
 </style>
@@ -79,6 +79,7 @@ function getNoise() {
 function paintBackground() {
   const c = bctx, r = rng(42);
   document.body.style.background = theme.bg;
+  document.body.style.setProperty('--cam', theme.id === 'lucky' ? .4 : theme.id === 'noir' ? .45 : .6);
   c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   c.fillStyle = theme.bg; c.fillRect(0, 0, W, H);
   // soft mottling
@@ -429,6 +430,7 @@ async function startCamera() {
   try {
     video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
     await video.play();
+    video.classList.add('on');
     const { FilesetResolver, HandLandmarker } = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
     const fileset = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
     const opts = delegate => ({
@@ -574,8 +576,8 @@ requestAnimationFrame(frame);
 if (!coarse) textIn.focus({ preventScroll: true });
 textIn.setSelectionRange(textIn.value.length, textIn.value.length);
 document.fonts.ready.then(() => scheduleText(0));
-// start tracking right away if the camera was already allowed
-navigator.permissions?.query({ name: 'camera' }).then(p => { if (p.state === 'granted') startCamera(); }).catch(() => {});
+// ask for the camera straight away so you can see yourself
+startCamera();
 </script>
 </body>
 </html>
