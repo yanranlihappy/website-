@@ -1,474 +1,228 @@
 <!doctype html>
-<html lang="zh">
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<title>Bedazzle Air ✦ 隔空镶钻写字</title>
-<meta name="description" content="用手势在空中写字，每一笔都是闪闪发光的水钻。" />
+<title>bedazzled</title>
+<meta name="description" content="Write in the air. Every stroke turns into rhinestones." />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Dancing+Script:wght@700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap" rel="stylesheet" />
 <style>
-  :root {
-    --glass: rgba(30, 10, 40, .55);
-    --line: rgba(255, 220, 245, .22);
-    --ink: #fff4fb;
-    --muted: #d9b8d0;
-    --accent: #ff5fb8;
-  }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; overflow: hidden; }
-  body {
-    font-family: Inter, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-    color: var(--ink);
-    background:
-      radial-gradient(1200px 800px at 20% 10%, #5a1d5e 0%, transparent 60%),
-      radial-gradient(1000px 700px at 90% 90%, #2b0f4a 0%, transparent 60%),
-      #1a0820;
-    user-select: none;
-    -webkit-user-select: none;
-  }
-  /* velvet grain */
-  body::before {
-    content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .18; z-index: 0;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E");
-  }
-  body.light {
-    --glass: rgba(255, 255, 255, .62);
-    --line: rgba(60, 30, 70, .13);
-    --ink: #2a2330;
-    --muted: #7a6f82;
-    background: radial-gradient(1200px 900px at 50% 40%, #f1f1f4 0%, #dcdce2 100%);
-  }
-  body.light::before { opacity: .35; mix-blend-mode: multiply; }
-  body.light .brand h1 {
-    background-image: linear-gradient(100deg, #b05cd6 0%, #ff6fae 25%, #43b8d8 50%, #e0a21a 75%, #b05cd6 100%);
-    filter: drop-shadow(0 1px 0 rgba(255,255,255,.8));
-  }
-  body.light button.sw { box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
-  body.light .sw.sel { border-color: #2a2330; }
-  video {
-    position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover;
-    transform: scaleX(-1); opacity: 0; transition: opacity .6s; z-index: 1;
-    filter: saturate(.7) contrast(1.05);
-  }
-  video.on { opacity: var(--cam, .32); }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  #gems { z-index: 2; }
-  #fx { z-index: 3; touch-action: none; cursor: crosshair; }
-
-  .brand {
-    position: fixed; top: 18px; left: 22px; z-index: 10; pointer-events: none;
-  }
-  .brand h1 {
-    margin: 0; font-family: "Bagel Fat One", system-ui; font-weight: 400; font-size: 30px; letter-spacing: .5px;
-    background: linear-gradient(100deg, #fff 0%, #ffc2e6 25%, #b9f0ff 50%, #fff2a8 75%, #fff 100%);
-    background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-    animation: shimmer 4s linear infinite; filter: drop-shadow(0 2px 8px rgba(255, 95, 184, .45));
-  }
-  .brand p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
-  @keyframes shimmer { to { background-position: -200% 0; } }
-
-  .hint {
-    position: fixed; top: 16px; right: 16px; z-index: 10;
-    background: var(--glass); border: 1px solid var(--line); border-radius: 16px;
-    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    padding: 12px 14px; font-size: 13px; line-height: 1.75; min-width: 210px;
-  }
-  .hint b { font-weight: 700; }
-  .hint .row { display: flex; gap: 8px; align-items: center; }
-  .hint .emo { width: 22px; text-align: center; font-size: 16px; }
-  .status {
-    margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line);
-    display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px;
-  }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #777; box-shadow: 0 0 0 3px rgba(255,255,255,.06); }
-  .dot.live { background: #5dff9b; }
-  .dot.draw { background: var(--accent); box-shadow: 0 0 10px var(--accent); }
-
-  .dock {
-    position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
-    z-index: 10; display: flex; flex-direction: column; gap: 8px; align-items: center;
-    width: min(900px, calc(100vw - 24px));
-  }
-  .bar {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
-    background: var(--glass); border: 1px solid var(--line); border-radius: 999px;
-    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    padding: 8px 10px; width: 100%;
-  }
-  button, .btn {
-    font: inherit; font-size: 13px; font-weight: 600; color: var(--ink);
-    background: rgba(255,255,255,.08); border: 1px solid var(--line); border-radius: 999px;
-    padding: 8px 13px; cursor: pointer; white-space: nowrap; transition: background .15s, transform .1s;
-  }
-  button:hover { background: rgba(255,255,255,.16); }
-  button:active { transform: scale(.96); }
-  button.primary {
-    background: linear-gradient(135deg, #ff5fb8, #b45cff); border-color: transparent;
-    box-shadow: 0 4px 18px rgba(255, 95, 184, .45);
-  }
-  .sep { width: 1px; height: 22px; background: var(--line); }
-  .swatches { display: flex; gap: 6px; }
-  .sw {
-    width: 26px; height: 26px; border-radius: 50%; padding: 0; border: 2px solid transparent;
-    box-shadow: inset 0 0 0 1px rgba(255,255,255,.4);
-  }
-  .sw.sel { border-color: #fff; transform: scale(1.12); }
-  label.size { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-  input[type=range] { width: 90px; accent-color: var(--accent); }
-  .textrow { display: flex; gap: 8px; width: 100%; }
-  .textrow input {
-    flex: 1; min-width: 0; font: inherit; font-size: 14px; color: var(--ink);
-    background: var(--glass); border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; outline: none;
-    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); user-select: text; -webkit-user-select: text;
-  }
-  .textrow input::placeholder { color: var(--muted); }
-  .textrow input:focus { border-color: rgba(255, 95, 184, .7); }
-  .toast {
-    position: fixed; left: 50%; top: 22px; transform: translate(-50%, -20px); z-index: 20;
-    background: var(--glass); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px;
-    font-size: 13px; opacity: 0; transition: .3s; pointer-events: none; backdrop-filter: blur(14px);
-  }
-  .toast.show { opacity: 1; transform: translate(-50%, 0); }
-  @media (max-width: 640px) {
-    .hint { display: none; }
-    .brand h1 { font-size: 22px; }
-  }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1d6fe0; }
+  canvas, video { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  video { object-fit: cover; transform: scaleX(-1); opacity: 0; transition: opacity .5s; mix-blend-mode: luminosity; }
+  video.on { opacity: .16; }
+  #fx { touch-action: none; cursor: none; }
+  textarea { position: fixed; left: -9999px; top: 0; width: 10px; height: 10px; opacity: 0; }
 </style>
 </head>
-<body class="light">
+<body>
+  <canvas id="bg"></canvas>
   <video id="video" playsinline muted></video>
   <canvas id="gems"></canvas>
-  <canvas id="fx" aria-label="镶钻画布：用手势、鼠标或手指书写"></canvas>
-
-  <div class="brand">
-    <h1>Bedazzle Air ✦</h1>
-    <p>隔空写字，每一笔都是水钻 💎</p>
-  </div>
-
-  <div class="hint" id="hint">
-    <div class="row"><span class="emo">☝️</span><span><b>只伸食指</b> → 落笔镶钻</span></div>
-    <div class="row"><span class="emo">✌️</span><span><b>比耶 / 张开手</b> → 抬笔移动</span></div>
-    <div class="row"><span class="emo">✊</span><span><b>握拳 1.5 秒</b> → 清空</span></div>
-    <div class="row"><span class="emo">🖱️</span><span>没摄像头？鼠标/手指直接画</span></div>
-    <div class="status"><span class="dot" id="dot"></span><span id="statusText">摄像头未开启</span></div>
-  </div>
-
-  <div class="dock">
-    <div class="textrow">
-      <input id="text" maxlength="40" placeholder="输入文字，一键镶钻（比如 bedazzled）" value="my bedazzled library" />
-      <button class="primary" id="bedazzleBtn">💎 镶钻！</button>
-    </div>
-    <div class="bar">
-      <button class="primary" id="camBtn">📷 开启手势</button>
-      <span class="sep"></span>
-      <div class="swatches" id="swatches"></div>
-      <label class="size">钻大小 <input id="size" type="range" min="5" max="24" value="11" /></label>
-      <span class="sep"></span>
-      <button id="themeBtn" title="切换背景">🌗 背景</button>
-      <button id="undoBtn">↶ 撤销</button>
-      <button id="clearBtn">🗑 清空</button>
-      <button id="saveBtn">⬇ 保存</button>
-      <button id="soundBtn" title="声音">🔔</button>
-    </div>
-  </div>
-  <div class="toast" id="toast"></div>
+  <canvas id="fx" aria-label="Rhinestone canvas. Type to write, draw with a finger in the air, or with the mouse."></canvas>
+  <textarea id="text" aria-label="Text to bedazzle" spellcheck="false" autocomplete="off">bedazzled</textarea>
 
 <script type="module">
-/* ---------- palettes ---------- */
-// pearl / star / heart are the odds of a special stone appearing in a stroke
-const PALETTES = {
-  pastel:  { name: '马卡龙幻彩', pearl: .07, star: .03, heart: .015,
-             colors: ['#f6f7fb', '#eef2f7', '#c9b6f2', '#a6e3d0', '#ffc9a8', '#f7b6d2', '#b6dcf7', '#fff1a8', '#c4c9ff', '#9b6ae8', '#ff7a7a', '#ffa23a', '#5fd08a', '#5aa9ff'] },
-  pink:    { name: 'Y2K 粉', pearl: .08, star: .02, heart: .04,
-             colors: ['#ff4fa8', '#ff8ccf', '#ffd1ec', '#e0218a', '#ffffff', '#c86bff', '#ffb3d9'] },
-  ab:      { name: '水晶 AB', ab: true, pearl: .1, star: .025, heart: .01,
-             colors: ['#ffffff', '#f2fbff', '#fff4fb', '#eef0ff', '#f9fff2'] },
-  rainbow: { name: '彩虹', pearl: .03, star: .03, heart: .02,
-             colors: ['#ff3b5c', '#ff9a1f', '#ffe14d', '#3ddc84', '#2fb6ff', '#8b5cff', '#ff5fd2'] },
-  gold:    { name: '金色派对', pearl: .12, star: .05, heart: .01,
-             colors: ['#f6c945', '#e0a21a', '#fff1b8', '#ffffff', '#c98a12'] },
-};
-const SWATCH_BG = {
-  pastel: 'conic-gradient(#c9b6f2, #a6e3d0, #ffc9a8, #f7b6d2, #b6dcf7, #fff1a8, #c9b6f2)',
-  pink: 'radial-gradient(circle at 35% 30%, #fff, #ff4fa8 55%, #9e0f5c)',
-  ab: 'conic-gradient(from 30deg, #ffd6f0, #d6f3ff, #fff5c2, #e0d6ff, #ffd6f0)',
-  rainbow: 'conic-gradient(#ff3b5c, #ff9a1f, #ffe14d, #3ddc84, #2fb6ff, #8b5cff, #ff3b5c)',
-  gold: 'radial-gradient(circle at 35% 30%, #fff8d8, #f6c945 50%, #9a6a08)',
-};
+/* ============================================================
+   Themes — one stone colour each
+   Tab: next theme · type: write · Esc: clear · ⌘Z: undo · ⌘S: save · `: camera feed
+   ============================================================ */
+const THEMES = [
+  { id: 'stella', bg: '#1d6fe0', stone: [214, 220, 232], dark: [28, 34, 56], clear: true,
+    shadow: 'rgba(0,25,80,.55)', mode: 'line', font: '"Great Vibes"', glint: 'tiny', ink: 'rgba(255,255,255,.9)' },
+  { id: 'lucky', bg: '#f3f5f4', stone: [38, 184, 174], dark: [6, 84, 86], clear: false,
+    shadow: 'rgba(0,70,70,.22)', mode: 'fill', font: '"Great Vibes"', glint: 'rays', ink: 'rgba(20,140,132,.8)' },
+  { id: 'noir', bg: '#0c0a0f', stone: [255, 118, 178], dark: [70, 10, 40], clear: false,
+    shadow: 'rgba(0,0,0,.7)', mode: 'line', font: '"Great Vibes"', glint: 'tiny', ink: 'rgba(255,150,200,.85)' },
+];
+let theme = THEMES[0];
 
-const state = {
-  palette: 'pastel',
-  size: 11,
-  sound: true,
-  strokes: [],     // array of arrays of gems (committed + pending)
-  pending: [],     // gems still popping in
-  glints: [],
-  dust: [],
-};
+const state = { strokes: [], pending: [], glints: [], textGroup: null };
 
 /* ---------- canvases ---------- */
-const gemsCv = document.getElementById('gems');
-const fxCv = document.getElementById('fx');
-const gctx = gemsCv.getContext('2d');
-const fctx = fxCv.getContext('2d');
+const bgCv = document.getElementById('bg'), gemsCv = document.getElementById('gems'), fxCv = document.getElementById('fx');
+const bctx = bgCv.getContext('2d'), gctx = gemsCv.getContext('2d'), fctx = fxCv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 
 function resize() {
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   W = window.innerWidth; H = window.innerHeight;
-  for (const c of [gemsCv, fxCv]) { c.width = W * DPR; c.height = H * DPR; }
-  gctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  fctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  for (const c of [bgCv, gemsCv, fxCv]) { c.width = W * DPR; c.height = H * DPR; }
+  for (const x of [bctx, gctx, fctx]) x.setTransform(DPR, 0, 0, DPR, 0, 0);
   spriteCache.clear();
+  paintBackground();
+  scheduleText(0);
   redrawAll();
 }
 
-/* ---------- color helpers ---------- */
-const hex2rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+/* ---------- helpers ---------- */
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 const css = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
-const WHITE = [255, 255, 255], BLACK = [0, 0, 0];
-
-/* ---------- gem sprites (flat-back rhinestones) ---------- */
-const spriteCache = new Map();
-function shapePath(c, kind, r) {
-  c.beginPath();
-  if (kind === 'star') {
-    for (let i = 0; i < 10; i++) {
-      const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r * .46 : r;
-      i ? c.lineTo(Math.cos(a) * rad, Math.sin(a) * rad) : c.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-    }
-    c.closePath();
-  } else if (kind === 'heart') {
-    c.moveTo(0, r * .9);
-    c.bezierCurveTo(-r * 1.35, -r * .05, -r * .65, -r * 1.05, 0, -r * .42);
-    c.bezierCurveTo(r * .65, -r * 1.05, r * 1.35, -r * .05, 0, r * .9);
-    c.closePath();
-  } else c.arc(0, 0, r, 0, Math.PI * 2);
-}
-
-// seeded RNG so each sprite variant is stable
+const WHITE = [255, 255, 255];
 function rng(seed) {
   return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
     t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
-const VARIANTS = 6;
-const HUES = [[255, 120, 200], [120, 220, 255], [255, 240, 120], [170, 140, 255], [120, 255, 180], [255, 170, 110]];
 
-// a facet's colour: brightness b in [0,1] mapped from deep tint → base → white
-function facetColor(base, b, clear, rand) {
-  let c;
-  if (b < .5) c = mix(mix(base, [60, 54, 84], clear ? .6 : .58), base, b * 2);
-  else c = mix(base, WHITE, (b - .5) * 2 * (clear ? 1 : .92));
-  // dispersion: some facets flash a spectral colour (more on clear stones)
-  if (rand() < (clear ? .32 : .12)) c = mix(c, pick2(HUES, rand), clear ? .55 : .35);
-  return c;
+/* ---------- background: paper ---------- */
+let noiseTile = null;
+function getNoise() {
+  if (noiseTile) return noiseTile;
+  const n = document.createElement('canvas'); n.width = n.height = 256;
+  const c = n.getContext('2d'), d = c.createImageData(256, 256), r = rng(7);
+  for (let i = 0; i < d.data.length; i += 4) { const v = r() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+  c.putImageData(d, 0, 0);
+  return (noiseTile = n);
 }
-const pick2 = (a, rand) => a[(rand() * a.length) | 0];
+function paintBackground() {
+  const c = bctx, r = rng(42);
+  document.body.style.background = theme.bg;
+  c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  c.fillStyle = theme.bg; c.fillRect(0, 0, W, H);
+  // soft mottling
+  for (let i = 0; i < 18; i++) {
+    const x = r() * W, y = r() * H, rad = 150 + r() * 400;
+    const g = c.createRadialGradient(x, y, 0, x, y, rad);
+    const tone = r() < .5 ? '255,255,255' : '0,0,0';
+    g.addColorStop(0, `rgba(${tone},${theme.id === 'lucky' ? .015 : .04})`); g.addColorStop(1, `rgba(${tone},0)`);
+    c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  if (theme.id === 'lucky') {
+    // pale polka dots
+    const sp = Math.max(56, Math.min(W, H) / 11);
+    c.fillStyle = 'rgba(32,178,168,.16)';
+    c.filter = 'blur(1.5px)';
+    for (let y = sp / 2, row = 0; y < H + sp; y += sp * .866, row++)
+      for (let x = (row % 2 ? sp / 2 : 0); x < W + sp; x += sp) { c.beginPath(); c.arc(x, y, sp * .13, 0, Math.PI * 2); c.fill(); }
+    c.filter = 'none';
+  }
+  if (theme.id === 'stella') {
+    // paper flecks and fibres
+    const n = (W * H) / 5000;
+    for (let i = 0; i < n; i++) {
+      const x = r() * W, y = r() * H;
+      c.fillStyle = `rgba(${r() < .7 ? '140,230,255' : '255,255,255'},${.15 + r() * .35})`;
+      if (r() < .85) c.fillRect(x, y, 1 + r() * 1.5, 1 + r() * 1.5);
+      else { c.save(); c.translate(x, y); c.rotate(r() * Math.PI); c.fillRect(0, 0, 4 + r() * 14, .8); c.restore(); }
+    }
+  }
+  // grain
+  c.globalAlpha = theme.id === 'lucky' ? .05 : .09;
+  c.globalCompositeOperation = theme.id === 'noir' ? 'screen' : 'overlay';
+  c.fillStyle = c.createPattern(getNoise(), 'repeat'); c.fillRect(0, 0, W, H);
+  c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+  // vignette
+  const v = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .75);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(0,0,0,${theme.id === 'lucky' ? .04 : .18})`);
+  c.fillStyle = v; c.fillRect(0, 0, W, H);
+}
 
-function gemSprite(r, color, kind, ab, v) {
-  const rr = Math.max(2, Math.round(r * 2) / 2);
-  const key = `${rr}|${color}|${kind}|${ab ? 1 : 0}|${v}`;
+/* ---------- rhinestone sprite ---------- */
+const spriteCache = new Map();
+const VARIANTS = 6;
+function gemSprite(r, v) {
+  const rr = Math.max(2, Math.round(r * 4) / 4);
+  const key = `${theme.id}|${rr}|${v}`;
   let s = spriteCache.get(key);
   if (s) return s;
-  const pad = rr * .4 + 2;
+  const pad = rr * .5 + 2;
   const size = Math.ceil((rr * 2 + pad * 2) * DPR);
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = size;
+  const cv = document.createElement('canvas'); cv.width = cv.height = size;
   const c = cv.getContext('2d');
-  c.scale(DPR, DPR);
-  c.translate(rr + pad, rr + pad);
+  c.scale(DPR, DPR); c.translate(rr + pad, rr + pad);
   const rand = rng(v * 7919 + 13);
-  const rot = kind === 'round' ? v / VARIANTS * Math.PI / 4 : (rand() - .5) * .8;
-  c.rotate(rot);
-  const base = hex2rgb(color);
-  const lum = (base[0] * .3 + base[1] * .59 + base[2] * .11) / 255;
-  const clear = ab || lum > .9;          // clear / white crystal
-  const tint = clear ? [214, 220, 236] : base;
-  const L = -Math.PI * .75;              // light comes from the top-left
+  const rot = v / VARIANTS * Math.PI / 4;
+  const base = theme.stone, dark = theme.dark, L = -Math.PI * .75;
+  const P = (a, rad) => [Math.cos(a + rot) * rad, Math.sin(a + rot) * rad];
 
-  // small, crisp contact shadow
+  // crisp contact shadow
   c.save();
-  c.rotate(-rot);
-  c.shadowColor = 'rgba(50,40,70,.30)'; c.shadowBlur = Math.max(1, rr * .25); c.shadowOffsetX = rr * .06; c.shadowOffsetY = rr * .14;
-  c.rotate(rot);
-  c.fillStyle = css(mix(tint, [90, 85, 110], .3)); shapePath(c, kind, rr * .98); c.fill();
+  c.shadowColor = theme.shadow; c.shadowBlur = Math.max(1, rr * .35); c.shadowOffsetX = rr * .08; c.shadowOffsetY = rr * .2;
+  c.fillStyle = css(mix(base, dark, .5)); c.beginPath(); c.arc(0, 0, rr * .97, 0, Math.PI * 2); c.fill();
   c.restore();
 
-  const poly = (pts, col, a = 1) => {
-    c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
-    c.fillStyle = css(col, a); c.fill();
+  const color = b => {
+    let col = b < .5 ? mix(dark, base, b * 2) : mix(base, WHITE, (b - .5) * 2);
+    if (theme.clear && rand() < .07) col = mix(col, [[255, 170, 220], [160, 230, 255], [255, 240, 170]][(rand() * 3) | 0], .4);
+    return col;
   };
-  // facet brightness: facets tilted toward the light are brighter, plus a random sparkle
   const bright = (ang, tilt) => {
     const d = (Math.cos(ang + rot - L) + 1) / 2;
-    let b = .22 + tilt * d * .6 + (rand() - .5) * .7;
-    if (rand() < .14) b = .95 + rand() * .05;        // fully lit facet
-    if (rand() < .08) b = .05 + rand() * .1;        // dark reflection
+    let b = .38 + tilt * d * .5 + (rand() - .5) * .5;
+    if (rand() < .18) b = .98;
+    if (rand() < .05) b = .12;
     return Math.min(1, Math.max(0, b));
   };
-  const P = (a, rad) => [Math.cos(a) * rad, Math.sin(a) * rad];
+  const poly = (pts, col) => { c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.fillStyle = css(col); c.fill(); };
 
-  if (kind === 'pearl') {
-    const pg = c.createRadialGradient(-rr * .3, -rr * .38, rr * .02, 0, 0, rr);
-    pg.addColorStop(0, '#ffffff'); pg.addColorStop(.35, '#fbf8f4'); pg.addColorStop(.8, '#ddd6dc'); pg.addColorStop(1, '#c2bac6');
-    c.fillStyle = pg; c.beginPath(); c.arc(0, 0, rr, 0, Math.PI * 2); c.fill();
-    c.globalCompositeOperation = 'soft-light';
-    const ir = c.createLinearGradient(-rr, rr, rr, -rr);
-    ir.addColorStop(0, '#ffb8e0'); ir.addColorStop(.5, '#b8ecff'); ir.addColorStop(1, '#fff0b8');
-    c.fillStyle = ir; c.beginPath(); c.arc(0, 0, rr, 0, Math.PI * 2); c.fill();
-    c.globalCompositeOperation = 'source-over';
-    c.rotate(-rot);
-    c.fillStyle = 'rgba(255,255,255,.95)';
-    c.beginPath(); c.ellipse(-rr * .32, -rr * .38, rr * .2, rr * .12, -.7, 0, Math.PI * 2); c.fill();
-  } else if (kind === 'round') {
-    const T = .46, S = .74, G = 1;        // table, star point, girdle radii
-    const step = Math.PI / 4, h = step / 2;
-    for (let i = 0; i < 8; i++) {
-      const a = i * step, am = a + h;     // a: table vertex angle, am: star point angle
-      const tv = P(a, rr * T), tv2 = P(a + step, rr * T), sp = P(am, rr * S), spPrev = P(a - h, rr * S);
-      // kite (bezel) facet around table vertex, reaching the girdle
-      poly([tv, spPrev, P(a, rr * G), sp], facetColor(tint, bright(a, 1), clear, rand));
-      // star facet between two table vertices
-      poly([tv, tv2, sp], facetColor(tint, bright(am, .6), clear, rand));
-      // two upper-girdle facets between star point and girdle
-      poly([sp, P(a, rr * G), P(am, rr * G)], facetColor(tint, bright(am - h / 2, 1.2), clear, rand));
-      poly([sp, P(am, rr * G), P(a + step, rr * G)], facetColor(tint, bright(am + h / 2, 1.2), clear, rand));
-    }
-    // table: see through to the foil — a clear window with a soft gradient
-    const tp = []; for (let i = 0; i < 8; i++) tp.push(P(i * step, rr * T));
-    const tg = c.createLinearGradient(...P(L - rot, rr * T), ...P(L - rot + Math.PI, rr * T));
-    tg.addColorStop(0, css(mix(tint, WHITE, .75))); tg.addColorStop(.55, css(tint)); tg.addColorStop(1, css(mix(tint, WHITE, .35)));
-    c.beginPath(); tp.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath();
-    c.fillStyle = tg; c.fill();
-    // crisp facet edges
-    c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = Math.max(.35, rr * .035);
-    c.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = i * step, am = a + h;
-      const tv = P(a, rr * T), sp = P(am, rr * S);
-      c.moveTo(...tv); c.lineTo(...P(a + step, rr * T));
-      c.moveTo(...tv); c.lineTo(...P(a, rr * G));
-      c.moveTo(...tv); c.lineTo(...sp); c.lineTo(...P(a + step, rr * T));
-      c.moveTo(...sp); c.lineTo(...P(am, rr * G));
-      c.moveTo(...P(a - h, rr * S)); c.lineTo(...P(a, rr * G));
-    }
-    c.stroke();
-  } else {
-    // star / heart: facets fan out from the centre, each split into a lit and a shaded half
-    const pts = [];
-    if (kind === 'star') for (let i = 0; i < 10; i++) pts.push(P(-Math.PI / 2 + i * Math.PI / 5, i % 2 ? rr * .46 : rr));
-    else {
-      c.save(); shapePath(c, kind, rr); c.clip();
-      for (let i = 0; i < 14; i++) pts.push(P(i / 14 * Math.PI * 2, rr * 1.4));
-    }
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i], q = pts[(i + 1) % pts.length];
-      const ang = Math.atan2(p[1] + q[1], p[0] + q[0]);
-      poly([[0, 0], p, q], facetColor(tint, bright(ang, 1.3), clear, rand));
-    }
-    c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = Math.max(.35, rr * .035);
-    c.beginPath(); for (const p of pts) { c.moveTo(0, 0); c.lineTo(...p); } c.stroke();
-    if (kind === 'heart') c.restore();
+  const T = .44, S = .72, G = 1, step = Math.PI / 4, h = step / 2;
+  for (let i = 0; i < 8; i++) {
+    const a = i * step, am = a + h;
+    const tv = P(a, rr * T), tv2 = P(a + step, rr * T), sp = P(am, rr * S), spPrev = P(a - h, rr * S);
+    poly([tv, spPrev, P(a, rr * G), sp], color(bright(a, 1)));
+    poly([tv, tv2, sp], color(bright(am, .6)));
+    poly([sp, P(a, rr * G), P(am, rr * G)], color(bright(am - h / 2, 1.2)));
+    poly([sp, P(am, rr * G), P(a + step, rr * G)], color(bright(am + h / 2, 1.2)));
   }
-
-  if (kind !== 'pearl') {
-    // glassy edge: thin dark girdle line, no white outline
-    c.strokeStyle = css(mix(tint, [60, 55, 80], .55), .55); c.lineWidth = Math.max(.4, rr * .045);
-    shapePath(c, kind, rr * .98); c.stroke();
-    // AB coating: iridescent sheen over the whole crown
-    if (ab && c.createConicGradient) {
-      c.save(); shapePath(c, kind, rr); c.clip();
-      const cg = c.createConicGradient(rand() * 6, 0, 0);
-      ['#ff9ad9', '#9af0ff', '#fff39a', '#b59aff', '#9affc4', '#ff9ad9'].forEach((col, i, a) => cg.addColorStop(i / (a.length - 1), col));
-      c.globalCompositeOperation = 'color'; c.globalAlpha = .35;
-      c.fillStyle = cg; c.fillRect(-rr, -rr, rr * 2, rr * 2);
-      c.restore();
-    }
-    // tiny hard specular glints (not a blurry blob)
-    c.rotate(-rot);
-    c.fillStyle = 'rgba(255,255,255,.95)';
-    const gx = -rr * (.25 + rand() * .2), gy = -rr * (.3 + rand() * .15), gs = rr * .1;
-    c.beginPath(); c.moveTo(gx, gy - gs * 1.8); c.lineTo(gx + gs * .35, gy); c.lineTo(gx, gy + gs * 1.8); c.lineTo(gx - gs * .35, gy); c.closePath(); c.fill();
-    c.beginPath(); c.moveTo(gx - gs * 1.8, gy); c.lineTo(gx, gy + gs * .35); c.lineTo(gx + gs * 1.8, gy); c.lineTo(gx, gy - gs * .35); c.closePath(); c.fill();
+  // table
+  c.beginPath(); for (let i = 0; i < 8; i++) { const [x, y] = P(i * step, rr * T); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.closePath();
+  const tg = c.createLinearGradient(-rr * .4, -rr * .4, rr * .4, rr * .4);
+  tg.addColorStop(0, css(mix(base, WHITE, .7))); tg.addColorStop(.5, css(mix(base, dark, .25))); tg.addColorStop(1, css(mix(base, WHITE, .3)));
+  c.fillStyle = tg; c.fill();
+  // facet edges
+  c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = Math.max(.3, rr * .035);
+  c.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const a = i * step, am = a + h;
+    c.moveTo(...P(a, rr * T)); c.lineTo(...P(a + step, rr * T));
+    c.moveTo(...P(a, rr * T)); c.lineTo(...P(am, rr * S)); c.lineTo(...P(a + step, rr * T));
+    c.moveTo(...P(am, rr * S)); c.lineTo(...P(am, rr * G));
   }
+  c.stroke();
+  // girdle
+  c.strokeStyle = css(dark, .75); c.lineWidth = Math.max(.5, rr * .08);
+  c.beginPath(); c.arc(0, 0, rr * .97, 0, Math.PI * 2); c.stroke();
+  // pin-point specular
+  c.fillStyle = 'rgba(255,255,255,.95)';
+  c.beginPath(); c.arc(-rr * .32, -rr * .36, Math.max(.5, rr * .09), 0, Math.PI * 2); c.fill();
 
   s = { cv, off: rr + pad };
   spriteCache.set(key, s);
   return s;
 }
-
 function drawGem(ctx, g, scale = 1) {
-  const s = gemSprite(g.r, g.color, g.kind, g.ab, g.v);
-  const sz = s.cv.width / DPR;
+  const s = gemSprite(g.r, g.v), sz = s.cv.width / DPR;
   if (scale === 1) { ctx.drawImage(s.cv, g.x - s.off, g.y - s.off, sz, sz); return; }
-  ctx.save(); ctx.translate(g.x, g.y); ctx.scale(scale, scale);
-  ctx.drawImage(s.cv, -s.off, -s.off, sz, sz); ctx.restore();
+  ctx.save(); ctx.translate(g.x, g.y); ctx.scale(scale, scale); ctx.drawImage(s.cv, -s.off, -s.off, sz, sz); ctx.restore();
 }
-
 function redrawAll() {
   gctx.clearRect(0, 0, W, H);
   for (const st of state.strokes) for (const g of st) if (g.done) drawGem(gctx, g);
 }
 
-/* ---------- placing gems ---------- */
-const pick = a => a[(Math.random() * a.length) | 0];
-let current = null;  // current stroke
-let last = null;     // last placed gem {x, y, r}
-
-// mostly small stones, some medium, a few big ones — like hand-glued rhinestones
-function stoneSize(R) {
-  const u = Math.random();
-  return R * (u < .68 ? .7 + Math.random() * .3 : u < .92 ? 1.05 + Math.random() * .3 : 1.45 + Math.random() * .3);
-}
-function makeGem(x, y, r, delay = 0, forceKind) {
-  const p = PALETTES[state.palette];
-  let kind = forceKind;
-  if (!kind) {
-    const u = Math.random();
-    kind = u < p.star ? 'star' : u < p.star + p.heart ? 'heart' : u < p.star + p.heart + p.pearl ? 'pearl' : 'round';
-  }
-  if (kind === 'star' || kind === 'heart') r *= 1.35;
-  return { x, y, r, kind, color: pick(p.colors), ab: !!p.ab, v: (Math.random() * VARIANTS) | 0,
-           born: performance.now() + delay, done: false };
-}
+/* ---------- hand / mouse strokes ---------- */
+const brushR = () => Math.max(4.5, Math.min(9, Math.min(W, H) * .0085));
+let current = null, last = null;
+const makeGem = (x, y, r, delay = 0) => ({ x, y, r: r * (.97 + Math.random() * .06), v: (Math.random() * VARIANTS) | 0, born: performance.now() + delay, done: false });
 function queue(g) { current.push(g); state.pending.push(g); }
-
-function penDown(x, y) {
-  current = [];
-  state.strokes.push(current);
-  last = null;
-  penMove(x, y);
-}
-function penUp() {
-  if (current && current.length === 0) state.strokes.pop();
-  current = null; last = null;
-}
-let nextR = 0;
+function penDown(x, y) { current = []; state.strokes.push(current); last = null; penMove(x, y); }
+function penUp() { if (current && !current.length) state.strokes.pop(); current = null; last = null; }
 function penMove(x, y) {
   if (!current) return;
-  const R = state.size;
-  if (!last) {
-    const g = makeGem(x, y, stoneSize(R)); queue(g);
-    last = g; nextR = stoneSize(R); chime(); return;
-  }
+  const R = brushR();
+  if (!last) { last = makeGem(x, y, R); queue(last); return; }
+  const d = R * 2 * 1.14;
   let dx = x - last.x, dy = y - last.y, dist = Math.hypot(dx, dy);
-  let d = (last.r + nextR) * 1.06;
   while (dist >= d) {
-    const g = makeGem(last.x + dx / dist * d, last.y + dy / dist * d, nextR);
-    // star/heart grew a bit: nudge forward so it doesn't overlap
-    if (g.r > nextR) { const extra = g.r - nextR; g.x += dx / dist * extra; g.y += dy / dist * extra; }
-    queue(g); last = g; nextR = stoneSize(R);
+    last = makeGem(last.x + dx / dist * d, last.y + dy / dist * d, R); queue(last);
     dx = x - last.x; dy = y - last.y; dist = Math.hypot(dx, dy);
-    d = (last.r + nextR) * 1.06;
-    chime();
   }
 }
 
-/* ---------- bedazzle typed text: script font → skeleton → one line of stones ---------- */
-function thin(img, w, h) { // Zhang–Suen thinning, img is Uint8Array of 0/1
+/* ---------- typed text ---------- */
+function thin(img, w, h) { // Zhang–Suen
   const del = [];
   let changed = true;
   while (changed) {
@@ -491,175 +245,178 @@ function thin(img, w, h) { // Zhang–Suen thinning, img is Uint8Array of 0/1
       if (del.length) changed = true;
     }
   }
-  return img;
 }
-
-function layoutLines(c, text, maxW, maxH, font) {
+function distanceTransform(img, w, h) { // chamfer 3-4, in pixels
+  const D = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) D[i] = img[i] ? 1e9 : 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x; if (!D[i]) continue;
+    D[i] = Math.min(D[i], D[i - 1] + 3, D[i - w] + 3, D[i - w - 1] + 4, D[i - w + 1] + 4);
+  }
+  for (let y = h - 2; y > 0; y--) for (let x = w - 2; x > 0; x--) {
+    const i = y * w + x; if (!D[i]) continue;
+    D[i] = Math.min(D[i], D[i + 1] + 3, D[i + w] + 3, D[i + w + 1] + 4, D[i + w - 1] + 4);
+  }
+  for (let i = 0; i < w * h; i++) D[i] /= 3;
+  return D;
+}
+function layoutLines(c, text, maxW, maxH, font, lh = 1.1) {
+  const fit = lines => {
+    let fs = Math.min(maxH / (lines.length * lh), 440);
+    c.font = `${fs}px ${font}`;
+    const mw = Math.max(...lines.map(l => c.measureText(l).width));
+    if (mw > maxW) fs *= maxW / mw;
+    return { lines, fs };
+  };
+  if (text.includes('\n')) return fit(text.split('\n'));
   const words = text.split(/\s+/);
   let best = null;
   for (let n = 1; n <= Math.min(3, words.length); n++) {
-    // split words into n roughly equal lines
     const lines = [], per = Math.ceil(words.length / n);
     for (let i = 0; i < words.length; i += per) lines.push(words.slice(i, i + per).join(' '));
-    let fs = Math.min(maxH / (lines.length * 1.05), 260);
-    c.font = `700 ${fs}px ${font}`;
-    const mw = Math.max(...lines.map(l => c.measureText(l).width));
-    if (mw > maxW) fs *= maxW / mw;
-    if (!best || fs > best.fs * 1.15) best = { lines, fs };
+    const r = fit(lines);
+    if (!best || r.fs > best.fs * 1.15) best = r;
   }
   return best;
 }
 
-async function bedazzleText(text) {
-  text = text.trim();
-  if (!text) return;
-  const font = '"Dancing Script", "Kaiti SC", "STKaiti", "KaiTi", cursive';
-  try { await document.fonts.load(`700 100px "Dancing Script"`, text); } catch {}
-  const k = .5; // work at half resolution for the thinning pass
+let textTimer = 0, textToken = 0;
+const textIn = document.getElementById('text');
+function scheduleText(ms = 380) { clearTimeout(textTimer); textTimer = setTimeout(renderText, ms); }
+
+async function renderText() {
+  const token = ++textToken;
+  const text = textIn.value.replace(/\s+$/, '');
+  // remove the previous text
+  if (state.textGroup) {
+    const old = state.textGroup;
+    state.strokes = state.strokes.filter(s => s !== old);
+    state.pending = state.pending.filter(g => !old.includes(g));
+    state.textGroup = null; redrawAll();
+  }
+  if (!text.trim() || !W) return;
+  const fam = theme.font.replace(/"/g, '');
+  try { await document.fonts.load(`100px "${fam}"`, text); } catch {}
+  if (token !== textToken) return;
+  const font = `${theme.font}, "Kaiti SC", "STKaiti", "KaiTi", cursive`;
+  const k = theme.mode === 'fill' ? .6 : .5;
   const w = Math.ceil(W * k), h = Math.ceil(H * k);
   const off = document.createElement('canvas'); off.width = w; off.height = h;
   const c = off.getContext('2d');
-  const topRoom = 80, bottomRoom = 150, areaH = H - topRoom - bottomRoom;
-  const { lines, fs } = layoutLines(c, text, W * .84, areaH * .95, font);
-  c.font = `700 ${fs * k}px ${font}`;
+  const LH = theme.mode === 'fill' ? 1.32 : 1.1;
+  const { lines, fs } = layoutLines(c, text, W * .86, H * .8, font, LH);
+  c.font = `${fs * k}px ${font}`;
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#000';
-  const lh = fs * 1.02, cy = topRoom + areaH / 2;
-  lines.forEach((l, i) => c.fillText(l, (W / 2) * k, (cy + (i - (lines.length - 1) / 2) * lh) * k));
-
+  const lh = fs * LH * .95;
+  // pavé needs fat strokes: thicken the script with an outline pass
+  if (theme.mode === 'fill') { c.lineWidth = fs * k * .032; c.lineJoin = 'round'; c.strokeStyle = '#000'; }
+  lines.forEach((l, i) => {
+    const y = (H / 2 + (i - (lines.length - 1) / 2) * lh) * k;
+    c.fillText(l, W / 2 * k, y);
+    if (theme.mode === 'fill') c.strokeText(l, W / 2 * k, y);
+  });
   const data = c.getImageData(0, 0, w, h).data;
   const img = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) img[i] = data[i * 4 + 3] > 110 ? 1 : 0;
-  thin(img, w, h);
 
-  // stone size follows the lettering size and the slider
-  const R = Math.max(3.5, Math.min(fs * .032, 15)) * (state.size / 11);
-
-  // trace skeleton pixels into paths, starting from endpoints, left to right
-  const nbr = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1];
-  const order = [-w, 1, w, -1, -w - 1, -w + 1, w - 1, w + 1]; // prefer straight steps
-  const deg = i => nbr.reduce((s, o) => s + img[i + o], 0);
-  const pixels = [];
-  for (let i = 0; i < w * h; i++) if (img[i]) pixels.push(i);
-  pixels.sort((a, b) => (deg(a) === 1 ? 0 : 1) - (deg(b) === 1 ? 0 : 1) || (a % w) - (b % w));
-  const seen = new Uint8Array(w * h);
-
-  const placed = [], cell = R * 4, grid = new Map();
-  const gkey = (x, y) => `${Math.floor(x / cell)},${Math.floor(y / cell)}`;
-  const fits = (x, y, r) => {
-    const cx = Math.floor(x / cell), cy2 = Math.floor(y / cell);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
-      for (const g of grid.get(`${cx + a},${cy2 + b}`) || []) if (Math.hypot(g.x - x, g.y - y) < (g.r + r) * 1.0) return false;
-    }
-    return true;
+  const placed = [];
+  const cellSize = 24, grid = new Map();
+  const near = (x, y, minD) => {
+    const cx = Math.floor(x / cellSize), cy = Math.floor(y / cellSize);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+      for (const g of grid.get((cx + a) * 100000 + cy + b) || []) if (Math.hypot(g.x - x, g.y - y) < minD) return true;
+    return false;
   };
-  const add = g => { placed.push(g); const kk = gkey(g.x, g.y); (grid.get(kk) || grid.set(kk, []).get(kk)).push(g); };
+  const add = g => { placed.push(g); const key = Math.floor(g.x / cellSize) * 100000 + Math.floor(g.y / cellSize); (grid.get(key) || grid.set(key, []).get(key)).push(g); };
 
-  for (const start of pixels) {
-    if (seen[start]) continue;
-    let i = start, prev = null, nr = stoneSize(R);
-    while (i != null) {
-      seen[i] = 1;
+  if (theme.mode === 'fill') {
+    // pavé: rows that follow the contour, packed inward
+    const r = Math.max(2.4, Math.min(5.5, fs * .0145));
+    const gap = r * 2 * 1.04;
+    const D = distanceTransform(img, w, h);
+    const rk = r * k;
+    const cand = [];
+    for (let i = 0; i < w * h; i++) if (D[i] >= rk * .85) cand.push(i);
+    cand.sort((a, b) => D[a] - D[b] || (a % w) - (b % w));
+    for (const i of cand) {
       const x = (i % w) / k, y = Math.floor(i / w) / k;
-      const need = prev ? (prev.r + nr) * 1.06 : 0;
-      if ((!prev || Math.hypot(x - prev.x, y - prev.y) >= need) && fits(x, y, nr)) {
-        const g = makeGem(x, y, nr); g.r = Math.min(g.r, nr * 1.15);
-        add(g); prev = g; nr = stoneSize(R);
+      if (!near(x, y, gap)) add(makeGem(x, y, r));
+    }
+  } else {
+    // single line along the stroke centre
+    thin(img, w, h);
+    const r = Math.max(3.5, Math.min(9, fs * .026));
+    const gap = r * 2 * 1.14;
+    const nbr = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1];
+    const order = [-w, 1, w, -1, -w - 1, -w + 1, w - 1, w + 1];
+    const deg = i => nbr.reduce((s, o) => s + img[i + o], 0);
+    const px = [];
+    for (let i = 0; i < w * h; i++) if (img[i]) px.push(i);
+    px.sort((a, b) => (deg(a) === 1 ? 0 : 1) - (deg(b) === 1 ? 0 : 1) || (a % w) - (b % w));
+    const seen = new Uint8Array(w * h);
+    for (const start of px) {
+      if (seen[start]) continue;
+      let i = start, prev = null;
+      while (i != null) {
+        seen[i] = 1;
+        const x = (i % w) / k, y = Math.floor(i / w) / k;
+        if ((!prev || Math.hypot(x - prev.x, y - prev.y) >= gap) && !near(x, y, gap * .92)) { prev = makeGem(x, y, r); add(prev); }
+        let nx = null;
+        for (const o of order) if (img[i + o] && !seen[i + o]) { nx = i + o; break; }
+        i = nx;
       }
-      let nx = null;
-      for (const o of order) if (img[i + o] && !seen[i + o]) { nx = i + o; break; }
-      i = nx;
     }
   }
-
-  // a few loose stars & hearts scattered around, like the poster
-  if (placed.length) {
-    const xs = placed.map(g => g.x), ys = placed.map(g => g.y);
-    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    for (let t = 0, n = 0; t < 60 && n < 5; t++) {
-      const x = x0 - 30 + Math.random() * (x1 - x0 + 60), y = y0 - 30 + Math.random() * (y1 - y0 + 60);
-      const r = R * 1.3;
-      if (fits(x, y, r * 2.2)) { add(makeGem(x, y, r, 0, Math.random() < .75 ? 'star' : 'heart')); n++; }
-    }
-  }
-
-  current = []; state.strokes.push(current);
-  const N = placed.length, total = Math.min(2600, 600 + N * 4);
-  placed.forEach((g, idx) => { g.born = performance.now() + (idx / N) * total; queue(g); });
-  current = null;
-  for (let i = 0; i < 14; i++) setTimeout(() => chime(true), i * total / 14);
+  if (token !== textToken) return;
+  // reveal as a sweep, left to right
+  const xs = placed.map(g => g.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const now = performance.now(), total = 1100;
+  const group = [];
+  for (const g of placed) { g.born = now + ((g.x - x0) / Math.max(1, x1 - x0)) * total + Math.random() * 120; group.push(g); state.pending.push(g); }
+  state.textGroup = group; state.strokes.unshift(group);
 }
 
-/* ---------- glints & dust ---------- */
-function spawnGlint(g, big = false) {
-  state.glints.push({ x: g.x - g.r * .3, y: g.y - g.r * .35, s: g.r * (big ? 1.6 : .8 + Math.random() * .9), t: performance.now(), life: 500 + Math.random() * 500, rot: Math.random() * .5 });
+/* ---------- glints ---------- */
+function spawnGlint(g) {
+  const rays = theme.glint === 'rays';
+  state.glints.push({ x: g.x - g.r * .3, y: g.y - g.r * .35, s: g.r * (rays ? 5 + Math.random() * 4 : 1.6 + Math.random() * 1.4),
+    t: performance.now(), life: rays ? 1400 + Math.random() * 900 : 700 + Math.random() * 900, rays });
+}
+function ray(ctx, len, w) {
+  const g = ctx.createLinearGradient(0, 0, len, 0);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.moveTo(0, -w); ctx.lineTo(len, 0); ctx.lineTo(0, w); ctx.closePath(); ctx.fill();
 }
 function drawGlint(ctx, gl, now) {
   const p = Math.max(0, (now - gl.t) / gl.life);
   if (p >= 1) return false;
   if (p === 0) return true;
-  const k = Math.sin(p * Math.PI);
-  const s = gl.s * k;
-  ctx.save(); ctx.translate(gl.x, gl.y); ctx.rotate(gl.rot + p * .6);
-  const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, s * .8);
-  halo.addColorStop(0, `rgba(255,255,255,${.35 * k})`); halo.addColorStop(1, 'rgba(255,240,255,0)');
-  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, s * .8, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = `rgba(255,255,255,${.95 * k})`;
-  ctx.beginPath();
-  const w = s * .05;
-  ctx.moveTo(0, -s); ctx.quadraticCurveTo(w, -w, s, 0); ctx.quadraticCurveTo(w, w, 0, s);
-  ctx.quadraticCurveTo(-w, w, -s, 0); ctx.quadraticCurveTo(-w, -w, 0, -s); ctx.fill();
-  ctx.rotate(Math.PI / 4); ctx.scale(.45, .45);
-  ctx.beginPath();
-  ctx.moveTo(0, -s); ctx.quadraticCurveTo(w, -w, s, 0); ctx.quadraticCurveTo(w, w, 0, s);
-  ctx.quadraticCurveTo(-w, w, -s, 0); ctx.quadraticCurveTo(-w, -w, 0, -s); ctx.fill();
+  const k = Math.pow(Math.sin(p * Math.PI), 1.5), s = gl.s * k;
+  ctx.save(); ctx.translate(gl.x, gl.y); ctx.globalAlpha = k;
+  if (theme.id === 'lucky') { ctx.shadowColor = 'rgba(0,150,145,.9)'; ctx.shadowBlur = 4; }
+  const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, s * (gl.rays ? .22 : .45));
+  halo.addColorStop(0, 'rgba(255,255,255,.9)'); halo.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(0, 0, s * (gl.rays ? .22 : .45), 0, Math.PI * 2); ctx.fill();
+  const w = Math.max(.6, s * (gl.rays ? .018 : .07));
+  for (let i = 0; i < 4; i++) { ctx.save(); ctx.rotate(i * Math.PI / 2); ray(ctx, s, w); ctx.restore(); }
+  for (let i = 0; i < 4; i++) { ctx.save(); ctx.rotate(Math.PI / 4 + i * Math.PI / 2); ray(ctx, s * .38, w * .8); ctx.restore(); }
   ctx.restore();
   return true;
-}
-function spawnDust(x, y) {
-  const p = PALETTES[state.palette];
-  for (let i = 0; i < 2; i++) state.dust.push({
-    x, y, vx: (Math.random() - .5) * 1.6, vy: (Math.random() - .2) * 1.6,
-    r: .8 + Math.random() * 1.8, c: pick(p.colors), t: performance.now(), life: 500 + Math.random() * 500,
-  });
-}
-
-/* ---------- sound ---------- */
-let actx = null, lastChime = 0;
-const NOTES = [1318.5, 1568, 1760, 2093, 2349.3, 2637, 3136];
-function chime(force) {
-  if (!state.sound) return;
-  const now = performance.now();
-  if (!force && now - lastChime < 70) return;
-  lastChime = now;
-  try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    const t = actx.currentTime;
-    const o = actx.createOscillator(), g = actx.createGain();
-    o.type = 'sine'; o.frequency.value = pick(NOTES);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.035, t + 0.005);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
-    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + 0.3);
-  } catch {}
 }
 
 /* ---------- hand tracking ---------- */
 const video = document.getElementById('video');
-const dot = document.getElementById('dot');
-const statusText = document.getElementById('statusText');
-let landmarker = null, lastVideoTime = -1;
+let landmarker = null, lastVideoTime = -1, camStarting = false;
 const hand = { present: false, x: 0, y: 0, mode: 'none', drawing: false, fistStart: 0, votes: [] };
-
 class OneEuro {
-  constructor(minCutoff = 1.2, beta = 0.02, dCutoff = 1) { Object.assign(this, { minCutoff, beta, dCutoff, x: null, dx: 0, t: 0 }); }
+  constructor(minCutoff = 1.2, beta = .02, dCutoff = 1) { Object.assign(this, { minCutoff, beta, dCutoff, x: null, dx: 0, t: 0 }); }
   alpha(cutoff, dt) { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); }
   filter(v, t) {
     if (this.x === null) { this.x = v; this.t = t; return v; }
     const dt = Math.max(1e-3, (t - this.t) / 1000); this.t = t;
-    const dx = (v - this.x) / dt;
-    this.dx += this.alpha(this.dCutoff, dt) * (dx - this.dx);
-    const cutoff = this.minCutoff + this.beta * Math.abs(this.dx);
-    this.x += this.alpha(cutoff, dt) * (v - this.x);
+    this.dx += this.alpha(this.dCutoff, dt) * ((v - this.x) / dt - this.dx);
+    this.x += this.alpha(this.minCutoff + this.beta * Math.abs(this.dx), dt) * (v - this.x);
     return this.x;
   }
   reset() { this.x = null; this.dx = 0; }
@@ -667,233 +424,158 @@ class OneEuro {
 const fx1 = new OneEuro(), fy1 = new OneEuro();
 
 async function startCamera() {
-  const btn = document.getElementById('camBtn');
-  if (video.srcObject) { // toggle camera visibility
-    video.classList.toggle('on');
-    btn.textContent = video.classList.contains('on') ? '🙈 隐藏画面' : '👀 显示画面';
-    return;
-  }
-  btn.textContent = '⏳ 加载中…'; btn.disabled = true;
+  if (camStarting || video.srcObject) return;
+  camStarting = true;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
-    video.srcObject = stream;
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
     await video.play();
-    video.classList.add('on');
-    setStatus('', '正在加载手势模型…');
     const { FilesetResolver, HandLandmarker } = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
     const fileset = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
     const opts = delegate => ({
       baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate },
-      runningMode: 'VIDEO', numHands: 1,
-      minHandDetectionConfidence: .6, minHandPresenceConfidence: .6, minTrackingConfidence: .5,
+      runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: .6, minHandPresenceConfidence: .6, minTrackingConfidence: .5,
     });
     try { landmarker = await HandLandmarker.createFromOptions(fileset, opts('GPU')); }
     catch { landmarker = await HandLandmarker.createFromOptions(fileset, opts('CPU')); }
-    setStatus('live', '把手举到镜头前 ☝️');
-    btn.textContent = '🙈 隐藏画面';
-    toast('手势已开启 ✨ 伸出食指开始写');
   } catch (e) {
-    console.error(e);
-    setStatus('', '摄像头不可用，用鼠标画吧');
-    btn.textContent = '📷 开启手势';
-    toast('无法打开摄像头：' + (e.name === 'NotAllowedError' ? '没有权限' : e.message));
+    console.warn('camera unavailable:', e);
     if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
-  } finally { btn.disabled = false; }
+  } finally { camStarting = false; }
 }
-
-function setStatus(cls, text) { dot.className = 'dot ' + cls; statusText.textContent = text; }
-
 const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 function classify(lm) {
-  const w = lm[0];
-  const ext = (tip, pip) => d2(lm[tip], w) > d2(lm[pip], w) * 1.12;
+  const w = lm[0], ext = (tip, pip) => d2(lm[tip], w) > d2(lm[pip], w) * 1.12;
   const idx = ext(8, 6), mid = ext(12, 10), ring = ext(16, 14), pink = ext(20, 18);
-  const n = idx + mid + ring + pink;
   if (idx && !mid && !ring) return 'draw';
-  if (n === 0) return 'fist';
+  if (!idx && !mid && !ring && !pink) return 'fist';
   return 'hover';
 }
-
 function toScreen(p) {
-  const vw = video.videoWidth, vh = video.videoHeight;
-  const sc = Math.max(W / vw, H / vh);
-  const ox = (W - vw * sc) / 2, oy = (H - vh * sc) / 2;
-  return { x: W - (p.x * vw * sc + ox), y: p.y * vh * sc + oy };
+  const vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(W / vw, H / vh);
+  return { x: W - (p.x * vw * sc + (W - vw * sc) / 2), y: p.y * vh * sc + (H - vh * sc) / 2 };
 }
-
 function trackHand(now) {
   if (!landmarker || video.readyState < 2 || video.currentTime === lastVideoTime) return;
   lastVideoTime = video.currentTime;
-  const res = landmarker.detectForVideo(video, now);
-  const lm = res.landmarks && res.landmarks[0];
+  const lm = landmarker.detectForVideo(video, now).landmarks?.[0];
   if (!lm) {
     if (hand.present) { hand.present = false; if (hand.drawing) { penUp(); hand.drawing = false; } fx1.reset(); fy1.reset(); }
-    hand.votes = []; hand.fistStart = 0;
-    setStatus('live', '把手举到镜头前 ☝️');
-    return;
+    hand.votes = []; hand.fistStart = 0; return;
   }
   const raw = toScreen(lm[8]);
-  hand.x = fx1.filter(raw.x, now); hand.y = fy1.filter(raw.y, now);
-  hand.present = true;
-
-  // debounce the gesture: majority of the last 4 frames
+  hand.x = fx1.filter(raw.x, now); hand.y = fy1.filter(raw.y, now); hand.present = true;
   hand.votes.push(classify(lm)); if (hand.votes.length > 4) hand.votes.shift();
-  const count = m => hand.votes.filter(v => v === m).length;
-  let mode = hand.mode;
-  for (const m of ['draw', 'hover', 'fist']) if (count(m) >= 3) mode = m;
-  hand.mode = mode;
-
-  if (mode === 'draw') {
-    if (!hand.drawing) { penDown(hand.x, hand.y); hand.drawing = true; }
-    else penMove(hand.x, hand.y);
-    spawnDust(hand.x, hand.y);
-    setStatus('draw', '☝️ 镶钻中…');
-  } else {
-    if (hand.drawing) { penUp(); hand.drawing = false; }
-    setStatus('live', mode === 'fist' ? '✊ 继续握拳以清空…' : '✌️ 抬笔移动');
-  }
-  if (mode === 'fist') {
+  for (const m of ['draw', 'hover', 'fist']) if (hand.votes.filter(v => v === m).length >= 3) hand.mode = m;
+  if (hand.mode === 'draw') { if (!hand.drawing) { penDown(hand.x, hand.y); hand.drawing = true; } else penMove(hand.x, hand.y); }
+  else if (hand.drawing) { penUp(); hand.drawing = false; }
+  if (hand.mode === 'fist') {
     hand.fistStart = hand.fistStart || now;
-    if (now - hand.fistStart > 1500) { clearAll(); hand.fistStart = now + 100000; }
+    if (now - hand.fistStart > 1500) { clearAll(); hand.fistStart = now + 1e6; }
   } else hand.fistStart = 0;
 }
 
-/* ---------- main loop ---------- */
+/* ---------- loop ---------- */
+let mouse = null;
 function frame(now) {
   requestAnimationFrame(frame);
   trackHand(now);
   fctx.clearRect(0, 0, W, H);
 
-  // pop-in animation for new gems
   const still = [];
   for (const g of state.pending) {
-    const t = (now - g.born) / 260;
+    const t = (now - g.born) / 240;
     if (t < 0) { still.push(g); continue; }
-    if (t >= 1) { g.done = true; drawGem(gctx, g); if (Math.random() < .1) spawnGlint(g); continue; }
-    const c1 = 1.70158, c3 = c1 + 1, e = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); // easeOutBack
-    drawGem(fctx, g, Math.max(.01, e));
-    still.push(g);
+    if (t >= 1) { g.done = true; drawGem(gctx, g); continue; }
+    const c1 = 1.70158, c3 = c1 + 1, e = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    drawGem(fctx, g, Math.max(.01, e)); still.push(g);
   }
   state.pending = still;
 
-  // random sparkles across finished gems
-  const all = state.strokes;
-  let total = 0; for (const s of all) total += s.length;
-  if (total) {
-    const n = Math.min(4, total * 0.006) ;
-    let k = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
-    while (k--) {
-      const s = pick(all); if (!s.length) continue;
-      const g = pick(s); if (g.done) spawnGlint(g, Math.random() < .08);
-    }
+  // twinkle
+  let total = 0; for (const s of state.strokes) total += s.length;
+  const target = theme.glint === 'rays' ? Math.min(7, 2 + total / 250) : Math.min(18, total / 28);
+  if (total && state.glints.length < target && Math.random() < .2) {
+    const s = state.strokes[(Math.random() * state.strokes.length) | 0];
+    const g = s[(Math.random() * s.length) | 0];
+    if (g && g.done) spawnGlint(g);
   }
-  fctx.globalCompositeOperation = 'lighter';
+  fctx.globalCompositeOperation = theme.id === 'lucky' ? 'source-over' : 'lighter';
   state.glints = state.glints.filter(gl => drawGlint(fctx, gl, now));
-  state.dust = state.dust.filter(d => {
-    const p = Math.max(0, (now - d.t) / d.life); if (p >= 1) return false;
-    d.x += d.vx; d.y += d.vy; d.vy += .03;
-    fctx.fillStyle = css(hex2rgb(d.c), 1 - p);
-    fctx.beginPath(); fctx.arc(d.x, d.y, d.r * (1 - p * .5), 0, Math.PI * 2); fctx.fill();
-    return true;
-  });
   fctx.globalCompositeOperation = 'source-over';
 
-  // hand cursor
-  if (hand.present) {
-    const R = state.size;
-    fctx.save();
-    fctx.lineWidth = 2;
-    fctx.strokeStyle = hand.mode === 'draw' ? '#ff5fb8' : 'rgba(255,255,255,.85)';
-    fctx.shadowColor = hand.mode === 'draw' ? '#ff5fb8' : 'rgba(255,255,255,.6)'; fctx.shadowBlur = 12;
-    fctx.beginPath(); fctx.arc(hand.x, hand.y, R + 6, 0, Math.PI * 2); fctx.stroke();
-    if (hand.mode !== 'draw') { fctx.fillStyle = 'rgba(255,255,255,.9)'; fctx.beginPath(); fctx.arc(hand.x, hand.y, 3, 0, Math.PI * 2); fctx.fill(); }
-    if (hand.mode === 'fist' && hand.fistStart && now - hand.fistStart < 1500) {
-      const p = (now - hand.fistStart) / 1500;
-      fctx.strokeStyle = '#ffd24d'; fctx.lineWidth = 4; fctx.shadowColor = '#ffd24d';
-      fctx.beginPath(); fctx.arc(hand.x, hand.y, R + 16, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); fctx.stroke();
+  // cursor: a hairline ring, nothing else
+  const cur = hand.present ? hand : mouse;
+  if (cur) {
+    const R = brushR(), drawing = hand.present ? hand.mode === 'draw' : pointerDown;
+    fctx.strokeStyle = theme.ink; fctx.lineWidth = 1;
+    fctx.beginPath(); fctx.arc(cur.x, cur.y, drawing ? R * .6 : R + 5, 0, Math.PI * 2); fctx.stroke();
+    if (hand.present && hand.mode === 'fist' && hand.fistStart && now - hand.fistStart < 1500) {
+      fctx.lineWidth = 2;
+      fctx.beginPath(); fctx.arc(cur.x, cur.y, R + 12, -Math.PI / 2, -Math.PI / 2 + (now - hand.fistStart) / 1500 * Math.PI * 2); fctx.stroke();
     }
-    fctx.restore();
   }
 }
 
-/* ---------- pointer fallback ---------- */
+/* ---------- input ---------- */
 let pointerDown = false;
-fxCv.addEventListener('pointerdown', e => { pointerDown = true; fxCv.setPointerCapture(e.pointerId); penDown(e.clientX, e.clientY); });
-fxCv.addEventListener('pointermove', e => {
-  if (!pointerDown) return;
-  const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-  for (const ev of evs) penMove(ev.clientX, ev.clientY);
-  spawnDust(e.clientX, e.clientY);
+const coarse = matchMedia('(pointer: coarse)').matches;
+fxCv.addEventListener('pointerdown', e => {
+  startCamera();
+  pointerDown = true; fxCv.setPointerCapture(e.pointerId); penDown(e.clientX, e.clientY);
 });
-const endPointer = () => { if (pointerDown) { pointerDown = false; penUp(); } };
+fxCv.addEventListener('pointermove', e => {
+  mouse = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
+  if (!pointerDown) return;
+  for (const ev of e.getCoalescedEvents ? e.getCoalescedEvents() : [e]) penMove(ev.clientX, ev.clientY);
+});
+fxCv.addEventListener('pointerleave', () => { mouse = null; });
+const endPointer = () => { if (pointerDown) { pointerDown = false; penUp(); } if (!coarse) textIn.focus({ preventScroll: true }); };
 fxCv.addEventListener('pointerup', endPointer);
 fxCv.addEventListener('pointercancel', endPointer);
 
-/* ---------- actions ---------- */
 function clearAll() {
-  // fling every gem as a glint burst, then wipe
-  for (const s of state.strokes) for (const g of s) if (Math.random() < .15) spawnGlint(g, true);
-  state.strokes = []; state.pending = []; current = null; last = null;
-  redrawAll(); toast('已清空 ✨');
+  state.strokes = []; state.pending = []; state.glints = []; state.textGroup = null; current = null; last = null;
+  textIn.value = ''; redrawAll();
 }
 function undo() {
-  if (current) return;
-  const s = state.strokes.pop();
-  if (!s) return;
-  state.pending = state.pending.filter(g => !s.includes(g));
-  redrawAll();
+  const i = state.strokes.findLastIndex(s => s !== state.textGroup);
+  if (i < 0 || current) return;
+  const [s] = state.strokes.splice(i, 1);
+  state.pending = state.pending.filter(g => !s.includes(g)); redrawAll();
 }
 function save() {
-  const out = document.createElement('canvas');
-  out.width = W * DPR; out.height = H * DPR;
+  const out = document.createElement('canvas'); out.width = W * DPR; out.height = H * DPR;
   const c = out.getContext('2d');
-  const bg = c.createRadialGradient(out.width * .3, out.height * .2, 0, out.width * .5, out.height * .5, Math.max(out.width, out.height) * .8);
-  const lightBg = document.body.classList.contains('light');
-  bg.addColorStop(0, lightBg ? '#f1f1f4' : '#5a1d5e'); bg.addColorStop(1, lightBg ? '#dcdce2' : '#1a0820');
-  c.fillStyle = bg; c.fillRect(0, 0, out.width, out.height);
-  c.drawImage(gemsCv, 0, 0);
-  c.drawImage(fxCv, 0, 0);
-  const a = document.createElement('a');
-  a.download = 'bedazzled.png'; a.href = out.toDataURL('image/png'); a.click();
-  toast('已保存 bedazzled.png 💎');
+  c.drawImage(bgCv, 0, 0); c.drawImage(gemsCv, 0, 0); c.drawImage(fxCv, 0, 0);
+  const a = document.createElement('a'); a.download = 'bedazzled.png'; a.href = out.toDataURL('image/png'); a.click();
 }
-let toastTimer;
-function toast(msg) {
-  const t = document.getElementById('toast');
-  t.textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+function setTheme(t) {
+  theme = t;
+  spriteCache.clear(); paintBackground(); redrawAll(); scheduleText(0);
 }
 
-/* ---------- UI wiring ---------- */
-const sw = document.getElementById('swatches');
-for (const [k, p] of Object.entries(PALETTES)) {
-  const b = document.createElement('button');
-  b.className = 'sw' + (k === state.palette ? ' sel' : '');
-  b.title = p.name; b.setAttribute('aria-label', p.name);
-  b.style.background = SWATCH_BG[k];
-  b.onclick = () => { state.palette = k; [...sw.children].forEach(x => x.classList.remove('sel')); b.classList.add('sel'); toast(p.name); };
-  sw.appendChild(b);
-}
-document.getElementById('size').oninput = e => state.size = +e.target.value;
-document.getElementById('camBtn').onclick = startCamera;
-document.getElementById('undoBtn').onclick = undo;
-document.getElementById('clearBtn').onclick = clearAll;
-document.getElementById('saveBtn').onclick = save;
-document.getElementById('themeBtn').onclick = () => { document.body.classList.toggle('light'); toast(document.body.classList.contains('light') ? '纸面 🤍' : '丝绒 💜'); };
-const soundBtn = document.getElementById('soundBtn');
-soundBtn.onclick = () => { state.sound = !state.sound; soundBtn.textContent = state.sound ? '🔔' : '🔕'; };
-const textIn = document.getElementById('text');
-document.getElementById('bedazzleBtn').onclick = () => bedazzleText(textIn.value);
-textIn.addEventListener('keydown', e => { if (e.key === 'Enter') bedazzleText(textIn.value); e.stopPropagation(); });
+textIn.addEventListener('input', () => scheduleText());
 window.addEventListener('keydown', e => {
-  if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); undo(); }
+  const mod = e.metaKey || e.ctrlKey;
+  if (e.key === 'Tab') { e.preventDefault(); setTheme(THEMES[(THEMES.indexOf(theme) + (e.shiftKey ? THEMES.length - 1 : 1)) % THEMES.length]); }
+  else if (e.key === 'Escape') { e.preventDefault(); clearAll(); }
+  else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+  else if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+  else if (e.key === '`') { e.preventDefault(); startCamera(); video.classList.toggle('on'); }
+  else if (!coarse && document.activeElement !== textIn) textIn.focus({ preventScroll: true });
 });
 
+// pick theme from the URL: ?theme=lucky
+const want = new URLSearchParams(location.search).get('theme');
+theme = THEMES.find(t => t.id === want) || THEMES[0];
 window.addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
-// first impression: the word itself, bedazzled
-document.fonts.ready.then(() => setTimeout(() => bedazzleText(textIn.value), 300));
+if (!coarse) textIn.focus({ preventScroll: true });
+textIn.setSelectionRange(textIn.value.length, textIn.value.length);
+document.fonts.ready.then(() => scheduleText(0));
+// start tracking right away if the camera was already allowed
+navigator.permissions?.query({ name: 'camera' }).then(p => { if (p.state === 'granted') startCamera(); }).catch(() => {});
 </script>
 </body>
 </html>
