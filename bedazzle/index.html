@@ -556,7 +556,7 @@ function drawGlint(ctx, gl, now) {
 /* ---------- hand tracking ---------- */
 const video = document.getElementById('video');
 let landmarker = null, lastVideoTime = -1, camStarting = false;
-const hand = { present: false, seen: 0, x: 0, y: 0, mode: 'none', drawing: false, fistStart: 0, on: 0, off: 0, palm: [], swipeAt: 0 };
+const hand = { present: false, seen: 0, x: 0, y: 0, bx: 0, by: 0, rawX: 0, rawY: 0, skipped: 0, mode: 'none', drawing: false, fistStart: 0, on: 0, off: 0, palm: [], swipeAt: 0 };
 class OneEuro {
   constructor(minCutoff = 1.2, beta = .02, dCutoff = 1) { Object.assign(this, { minCutoff, beta, dCutoff, x: null, dx: 0, t: 0 }); }
   alpha(cutoff, dt) { const tau = 1 / (2 * Math.PI * cutoff); return 1 / (1 + tau / dt); }
@@ -569,13 +569,13 @@ class OneEuro {
   }
   reset() { this.x = null; this.dx = 0; }
 }
-const fx1 = new OneEuro(), fy1 = new OneEuro();
+const fx1 = new OneEuro(1.0, .006), fy1 = new OneEuro(1.0, .006);
 
 async function startCamera() {
   if (camStarting || video.srcObject) return;
   camStarting = true;
   try {
-    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 }, facingMode: 'user' }, audio: false });
     await video.play();
     video.classList.add('on');
     const { FilesetResolver, HandLandmarker } = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
@@ -649,14 +649,29 @@ function trackHand(now) {
   const lm = all[k];
   hand.seen = now;
   const raw = toScreen(lm[8]);
+
+  // misreads: the tracker sometimes puts the index tip on another finger for a frame.
+  // Then the last finger bone looks far too long, or the tip leaps across the screen.
+  const ar = video.videoWidth / Math.max(1, video.videoHeight);
+  const d2n = (a, b) => Math.hypot((a.x - b.x) * ar, a.y - b.y);
+  const palm = Math.max(1e-4, d2n(lm[0], lm[9]));
+  const boneOdd = d2n(lm[8], lm[7]) / palm > .5;
+  const leap = hand.present && Math.hypot(raw.x - hand.rawX, raw.y - hand.rawY) > Math.max(90, W * .08);
+  if ((boneOdd || leap) && hand.skipped < 3) { hand.skipped++; return; }
+  hand.skipped = 0; hand.rawX = raw.x; hand.rawY = raw.y;
   hand.x = fx1.filter(raw.x, now); hand.y = fy1.filter(raw.y, now); hand.present = true;
 
   const f = fingerRatios(lm);
-  // strict to start, lenient to keep going
-  const wantsDraw = hand.drawing
-    ? f.idx > 1.45 && f.idx > f.mid + .12 && f.idx > f.ring + .12
+  // pinch (thumb tip on index tip) also writes: it reads well from any angle
+  const d3 = (a, b) => Math.hypot((a.x - b.x) * ar, a.y - b.y, (a.z - b.z) * ar);
+  const pinch = d3(lm[4], lm[8]) / Math.max(1e-4, d3(lm[0], lm[9]));
+  const pinched = pinch < (hand.drawing ? .45 : .3);
+  // pointing: strict to start, lenient to keep going
+  const pointing = hand.drawing
+    ? f.idx > 1.4 && f.idx > f.mid + .1 && f.idx > f.ring + .1
     : f.idx > 1.55 && f.mid < 1.45 && f.ring < 1.45;
-  const fist = f.idx < 1.3 && f.mid < 1.3 && f.ring < 1.3 && f.pink < 1.35;
+  const wantsDraw = pointing || pinched;
+  const fist = f.idx < 1.3 && f.mid < 1.3 && f.ring < 1.3 && f.pink < 1.35 && pinch > .45;
 
   // wipe: open palm swiped fast sideways clears everything at once
   const open = isOpen(f);
@@ -679,9 +694,12 @@ function trackHand(now) {
   }
   const onNeeded = all.length > 1 ? 5 : DRAW_ON_FRAMES; // two hands up: be slower to start drawing
 
-  if (!hand.drawing && hand.on >= onNeeded) { penDown(hand.x, hand.y); hand.drawing = true; }
+  if (!hand.drawing && hand.on >= onNeeded) { hand.bx = hand.x; hand.by = hand.y; penDown(hand.bx, hand.by); hand.drawing = true; }
   else if (hand.drawing && hand.off >= DRAW_OFF_FRAMES) { penUp(); hand.drawing = false; }
-  else if (hand.drawing) penMove(hand.x, hand.y);
+  else if (hand.drawing) {
+    const lazy = brushR() * 1.8, dx = hand.x - hand.bx, dy = hand.y - hand.by, d = Math.hypot(dx, dy);
+    if (d > lazy) { hand.bx += dx * (d - lazy) / d; hand.by += dy * (d - lazy) / d; penMove(hand.bx, hand.by); }
+  }
   hand.mode = hand.drawing ? 'draw' : fist ? 'fist' : 'hover';
 
   if (hand.mode === 'fist') {
@@ -744,7 +762,10 @@ function frame(now) {
   if (cur) {
     const R = brushR(), drawing = hand.present ? hand.mode === 'draw' : pointerDown;
     fctx.strokeStyle = theme.ink; fctx.lineWidth = 1;
-    fctx.beginPath(); fctx.arc(cur.x, cur.y, drawing ? R * .6 : R + 5, 0, Math.PI * 2); fctx.stroke();
+    if (hand.present && hand.drawing) {
+      fctx.globalAlpha = .5; fctx.beginPath(); fctx.moveTo(hand.bx, hand.by); fctx.lineTo(cur.x, cur.y); fctx.stroke(); fctx.globalAlpha = 1;
+      fctx.beginPath(); fctx.arc(hand.bx, hand.by, R * .6, 0, Math.PI * 2); fctx.stroke();
+    } else { fctx.beginPath(); fctx.arc(cur.x, cur.y, drawing ? R * .6 : R + 5, 0, Math.PI * 2); fctx.stroke(); }
     if (hand.present && hand.mode === 'fist' && hand.fistStart && now - hand.fistStart < FIST_MS) {
       fctx.lineWidth = 2;
       fctx.beginPath(); fctx.arc(cur.x, cur.y, R + 12, -Math.PI / 2, -Math.PI / 2 + (now - hand.fistStart) / FIST_MS * Math.PI * 2); fctx.stroke();
