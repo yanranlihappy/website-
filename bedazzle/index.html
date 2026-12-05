@@ -626,6 +626,11 @@ function detectSprinkle(res, now) {
     if (!sprinkle.fired && now - sprinkle.since >= OPEN_HOLD_MS) { sprinkle.fired = true; revealSpell(); }
   } else { sprinkle.since = 0; sprinkle.fired = false; }
 }
+// MediaPipe labels hands as if the picture were mirrored (selfie view). We give it the raw camera
+// image, so your right hand comes back labelled "Left". ?pen=left uses the left hand instead.
+const PEN = params.get('pen') === 'left' ? 'left' : 'right';
+const PEN_LABEL = PEN === 'right' ? 'Left' : 'Right';
+const yourSide = label => label === 'Left' ? 'right' : label === 'Right' ? 'left' : label;
 const DRAW_ON_FRAMES = 2, DRAW_OFF_FRAMES = 6, LOST_GRACE_MS = 320, FIST_MS = 1500;
 function trackHand(now) {
   if (hand.present && now - hand.seen > LOST_GRACE_MS) {
@@ -638,13 +643,10 @@ function trackHand(now) {
   const res = landmarker.detectForVideo(video, now);
   const all = res.landmarks || [];
   detectSprinkle(res, now);
-  if (!all.length) return; // brief dropouts keep the pen where it is
-  // the drawing hand is whichever index fingertip is nearest where the pen was
-  let lm = all[0];
-  if (all.length > 1 && hand.present) {
-    const dist = l => { const p = toScreen(l[8]); return Math.hypot(p.x - hand.x, p.y - hand.y); };
-    lm = dist(all[0]) <= dist(all[1]) ? all[0] : all[1];
-  }
+  // only your pen hand (right by default) draws, wipes and clears; the other hand is ignored
+  const k = (res.handedness || []).findIndex(h => h?.[0]?.categoryName === PEN_LABEL);
+  if (k < 0) return; // pen hand not in view (brief dropouts keep the pen where it is)
+  const lm = all[k];
   hand.seen = now;
   const raw = toScreen(lm[8]);
   hand.x = fx1.filter(raw.x, now); hand.y = fy1.filter(raw.y, now); hand.present = true;
@@ -653,7 +655,7 @@ function trackHand(now) {
   // strict to start, lenient to keep going
   const wantsDraw = hand.drawing
     ? f.idx > 1.45 && f.idx > f.mid + .12 && f.idx > f.ring + .12
-    : f.idx > 1.65 && f.mid < 1.45 && f.ring < 1.45;
+    : f.idx > 1.55 && f.mid < 1.45 && f.ring < 1.45;
   const fist = f.idx < 1.3 && f.mid < 1.3 && f.ring < 1.3 && f.pink < 1.35;
 
   // wipe: open palm swiped fast sideways clears everything at once
@@ -733,7 +735,7 @@ function frame(now) {
   if (DEBUG) {
     fctx.fillStyle = theme.ink; fctx.font = '12px ui-monospace, monospace';
     let y = 18;
-    for (const [k, o] of openHands) { fctx.fillText(`${k}: ${o ? 'open' : 'not open'}`, 12, y); y += 16; }
+    for (const [k, o] of openHands) { fctx.fillText(`your ${yourSide(k)} hand${yourSide(k) === PEN ? ' (pen)' : ''}: ${o ? 'open' : 'not open'}`, 12, y); y += 16; }
     fctx.fillText(`both open ${sprinkle.hot ? 'YES' : 'no'} · raining ${sprinkle.active ? 'ON' : 'off'} · falling ${falling.length} · ${spell ? spell.next + '/' + spell.targets.length : '-'}`, 12, y);
   }
 
