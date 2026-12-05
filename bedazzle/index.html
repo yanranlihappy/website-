@@ -399,7 +399,7 @@ const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug');
 const SPELL = params.get('spell') || 'in Seattle';
 const SPELL_SECONDS = 2.4;           // how long a steady sprinkle takes to finish the word
-const sprinkle = { active: false, tips: [], since: 0 };
+const sprinkle = { active: false, hot: false, tips: [], since: 0 };
 const falling = [];
 let spell = null;                    // { group, targets, next, loading }
 
@@ -541,33 +541,61 @@ function toScreen(p) {
   const vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(W / vw, H / vh);
   return { x: W - (p.x * vw * sc + (W - vw * sc) / 2), y: p.y * vh * sc + (H - vh * sc) / 2 };
 }
-// finger wiggle energy per hand: how much the fingertips move relative to the palm, frame to frame
-const SPRINKLE_ON = .07, SPRINKLE_OFF = .045, SPRINKLE_HOLD_MS = 220;
-const wiggle = new Map(); // key → { rel, energy, seen }
+// finger wiggle per hand: fingertips going back and forth relative to the palm.
+// For each tip over the last WIGGLE_MS: A = how far it ranged, L = total path travelled.
+// A wiggle covers ground both ways (L well above A); jitter is tiny, turning the hand is one-way.
+const WIGGLE_MS = 800, SWING = .2, SWINGS_NEEDED = 3, HOT_TIPS = 2, SPRINKLE_HOLD_MS = 150;
+// count back-and-forth swings bigger than h (zig-zag with hysteresis)
+function swings(vals, h) {
+  let dir = 0, hi = vals[0], lo = vals[0], n = 0;
+  for (const v of vals) {
+    if (dir === 0) { hi = Math.max(hi, v); lo = Math.min(lo, v); if (hi - v > h) { dir = -1; lo = v; n++; } else if (v - lo > h) { dir = 1; hi = v; n++; } }
+    else if (dir === 1) { if (v > hi) hi = v; else if (hi - v > h) { dir = -1; lo = v; n++; } }
+    else { if (v < lo) lo = v; else if (v - lo > h) { dir = 1; hi = v; n++; } }
+  }
+  return n;
+}
+const wiggle = new Map(); // key → { hist: [{t, rel}], hotTips, maxA }
 function detectSprinkle(res, now) {
   const all = res.landmarks || [];
-  const keys = new Set();
-  const tips = [];
-  let hot = 0;
+  const keys = new Set(), tips = [];
+  let anyHot = false;
   all.forEach((lm, i) => {
     const key = res.handedness?.[i]?.[0]?.categoryName || String(i);
     keys.add(key);
-    const size = Math.max(1e-4, Math.hypot(lm[9].x - lm[0].x, lm[9].y - lm[0].y));
-    const rel = [4, 8, 12, 16, 20].map(t => [(lm[t].x - lm[9].x) / size, (lm[t].y - lm[9].y) / size]);
-    const w = wiggle.get(key) || { rel: null, energy: 0 };
-    if (w.rel) {
-      let m = 0; rel.forEach((r, j) => { m += Math.hypot(r[0] - w.rel[j][0], r[1] - w.rel[j][1]); });
-      w.energy = w.energy * .7 + (m / 5) * .3;
+    // fingertips in the hand's own frame (palm axis up), so moving or turning the hand doesn't count
+    const ar = video.videoWidth / Math.max(1, video.videoHeight);
+    const ox = (lm[5].x + lm[9].x + lm[13].x + lm[17].x) / 4, oy = (lm[5].y + lm[9].y + lm[13].y + lm[17].y) / 4; // knuckle centre
+    const ux0 = (ox - lm[0].x) * ar, uy0 = oy - lm[0].y;
+    const size = Math.max(1e-4, Math.hypot(ux0, uy0)), ux = ux0 / size, uy = uy0 / size;
+    const raw = [4, 8, 12, 16, 20].map(t => {
+      const dx = (lm[t].x - ox) * ar, dy = lm[t].y - oy;
+      return [(dx * -uy + dy * ux) / size, (dx * ux + dy * uy) / size];
+    });
+    const w = wiggle.get(key) || { hist: [], sm: null };
+    // light smoothing so tracking jitter doesn't look like wiggling
+    w.sm = w.sm ? w.sm.map((p, j) => [p[0] + (raw[j][0] - p[0]) * .55, p[1] + (raw[j][1] - p[1]) * .55]) : raw;
+    const rel = w.sm;
+    w.hist.push({ t: now, rel });
+    while (w.hist.length && now - w.hist[0].t > WIGGLE_MS) w.hist.shift();
+    let hotTips = 0, maxA = 0;
+    if (w.hist.length >= 5) for (let j = 0; j < 5; j++) {
+      const n = Math.max(swings(w.hist.map(h => h.rel[j][0]), SWING), swings(w.hist.map(h => h.rel[j][1]), SWING));
+      maxA = Math.max(maxA, n);
+      if (n >= SWINGS_NEEDED) hotTips++;
     }
-    w.rel = rel; w.seen = now; wiggle.set(key, w);
-    if (w.energy > (sprinkle.active ? SPRINKLE_OFF : SPRINKLE_ON)) hot++;
-    for (const t of [4, 8, 12, 16, 20]) tips.push(toScreen(lm[t]));
+    w.hotTips = hotTips; w.maxA = maxA;
+    wiggle.set(key, w);
+    if (hotTips >= HOT_TIPS) {
+      anyHot = true;
+      for (const t of [4, 8, 12, 16, 20]) tips.push(toScreen(lm[t]));
+    }
   });
   for (const k of [...wiggle.keys()]) if (!keys.has(k)) wiggle.delete(k);
-  const both = all.length >= 2 && hot >= 2;
-  if (both) { sprinkle.since = sprinkle.since || now; } else sprinkle.since = 0;
-  sprinkle.active = both && now - sprinkle.since > (sprinkle.active ? 0 : SPRINKLE_HOLD_MS);
-  sprinkle.tips = tips;
+  if (anyHot) sprinkle.since = sprinkle.since || now; else sprinkle.since = 0;
+  sprinkle.hot = anyHot;
+  sprinkle.active = anyHot && now - sprinkle.since >= SPRINKLE_HOLD_MS;
+  if (anyHot) sprinkle.tips = tips;
 }
 const DRAW_ON_FRAMES = 2, DRAW_OFF_FRAMES = 6, LOST_GRACE_MS = 320, FIST_MS = 1500;
 function trackHand(now) {
@@ -649,6 +677,10 @@ function frame(now) {
   state.pending = still;
 
   emitSprinkle(now, Math.min(50, now - (frame.prev || now))); frame.prev = now;
+  if (sprinkle.hot && sprinkle.tips.length && Math.random() < .5) {
+    const t = sprinkle.tips[(Math.random() * sprinkle.tips.length) | 0];
+    spawnGlint({ x: t.x, y: t.y, r: brushR() * .5 });
+  }
   stepFalling(now);
 
   // twinkle
@@ -672,7 +704,7 @@ function frame(now) {
   if (DEBUG) {
     fctx.fillStyle = theme.ink; fctx.font = '12px ui-monospace, monospace';
     let y = 18;
-    for (const [k, w] of wiggle) { fctx.fillText(`${k}: wiggle ${w.energy.toFixed(3)}`, 12, y); y += 16; }
+    for (const [k, w] of wiggle) { fctx.fillText(`${k}: tips wiggling ${w.hotTips}/5 (need ${HOT_TIPS}) · most swings ${w.maxA} (need ${SWINGS_NEEDED})`, 12, y); y += 16; }
     fctx.fillText(`sprinkle ${sprinkle.active ? 'ON' : 'off'} · falling ${falling.length} · ${spell ? spell.next + '/' + spell.targets.length : '-'}`, 12, y);
   }
 
