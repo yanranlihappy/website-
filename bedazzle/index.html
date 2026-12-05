@@ -11,31 +11,82 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #1d6fe0; }
   canvas, video { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
-  video { object-fit: cover; transform: scaleX(-1); opacity: 0; transition: opacity .5s; mix-blend-mode: luminosity; }
+  video { object-fit: cover; transform: scaleX(-1); opacity: 0; transition: opacity .5s, filter .5s; mix-blend-mode: var(--cam-blend, luminosity); filter: var(--cam-filter, none); }
   video.on { opacity: var(--cam, .55); }
+  #grain { position: fixed; inset: 0; pointer-events: none; opacity: var(--grain, 0); mix-blend-mode: overlay; transition: opacity .5s; }
   #fx { touch-action: none; cursor: none; }
+
+  /* filter switcher — one small frosted capsule */
+  #filters {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 5;
+    font: 500 12px/1 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    letter-spacing: .01em; color: var(--ui-ink); transition: opacity .6s cubic-bezier(.2, .8, .2, 1);
+    -webkit-user-select: none; user-select: none;
+  }
+  #filters.idle { opacity: .28; }
+  #filters.idle:hover { opacity: 1; }
+  #filters .cap { opacity: 0; transform: translateY(3px); transition: opacity .3s, transform .3s; text-shadow: 0 1px 8px rgba(0,0,0,.12); }
+  #filters.show .cap, #filters:hover .cap { opacity: .9; transform: none; }
+  #filters .pill {
+    display: flex; gap: 12px; padding: 8px 12px; border-radius: 999px;
+    background: var(--ui-glass); border: .5px solid var(--ui-hair);
+    -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+    box-shadow: 0 10px 30px rgba(0,0,0,.14), inset 0 .5px 0 rgba(255,255,255,.3);
+  }
+  #filters button {
+    position: relative; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+    box-shadow: inset 0 0 0 .5px rgba(0,0,0,.22); transition: transform .25s cubic-bezier(.2, .8, .2, 1);
+    -webkit-tap-highlight-color: transparent;
+  }
+  #filters button::after {
+    content: ""; position: absolute; inset: -4px; border-radius: 50%;
+    border: 1.5px solid var(--ui-ink); opacity: 0; transform: scale(.8);
+    transition: opacity .25s, transform .3s cubic-bezier(.2, .8, .2, 1);
+  }
+  #filters button[aria-pressed="true"]::after { opacity: .95; transform: scale(1); }
+  #filters button:hover { transform: scale(1.1); }
+  #filters button:active { transform: scale(.94); }
+  #filters button:focus-visible { outline: none; }
+  #filters button:focus-visible::after { opacity: .6; transform: scale(1); }
+  body { --ui-glass: rgba(255,255,255,.16); --ui-hair: rgba(255,255,255,.3); --ui-ink: #fff; }
+  body.light-ui { --ui-glass: rgba(255,255,255,.6); --ui-hair: rgba(0,0,0,.08); --ui-ink: #1d1d1f; }
   textarea { position: fixed; left: -9999px; top: 0; width: 10px; height: 10px; opacity: 0; }
 </style>
 </head>
 <body>
   <canvas id="bg"></canvas>
   <video id="video" playsinline muted></video>
+  <div id="grain"></div>
   <canvas id="gems"></canvas>
   <canvas id="fx" aria-label="Rhinestone canvas. Type to write, draw with a finger in the air, or with the mouse."></canvas>
+  <nav id="filters" aria-label="Filters"><div class="cap" id="cap"></div><div class="pill" id="pill"></div></nav>
   <textarea id="text" aria-label="Text to bedazzle" spellcheck="false" autocomplete="off"></textarea>
 
 <script type="module">
 /* ============================================================
    Themes — one stone colour each
-   Tab: next theme · type: write · Esc: clear · ⌘Z: undo · ⌘S: save · `: camera feed
+   Tab / the little dots at the bottom: next filter · type: write · Esc: clear · ⌘Z: undo · ⌘S: save · `: camera feed
    ============================================================ */
+// cam: how your camera image is blended in · swatch: the little preview dot in the switcher
 const THEMES = [
-  { id: 'stella', bg: '#1d6fe0', stone: [214, 220, 232], dark: [28, 34, 56], clear: true,
+  { id: 'stella', name: 'Stella', cam: { opacity: .6, blend: 'luminosity', filter: 'none' }, grain: 0, ui: 'dark',
+    swatch: 'radial-gradient(circle, #eef1f6 0 26%, transparent 30%), #1d6fe0', bg: '#1d6fe0', stone: [214, 220, 232], dark: [28, 34, 56], clear: true,
     shadow: 'rgba(0,25,80,.55)', mode: 'line', font: '"Great Vibes"', glint: 'tiny', ink: 'rgba(255,255,255,.9)' },
-  { id: 'lucky', bg: '#f3f5f4', stone: [38, 184, 174], dark: [6, 84, 86], clear: false,
+  { id: 'lucky', name: 'Lucky', cam: { opacity: .2, blend: 'luminosity', filter: 'none' }, grain: 0, ui: 'light',
+    swatch: 'radial-gradient(circle, #26b8ae 0 26%, transparent 30%), #f3f5f4', bg: '#f3f5f4', stone: [38, 184, 174], dark: [6, 84, 86], clear: false,
     shadow: 'rgba(0,70,70,.22)', mode: 'fill', font: '"Great Vibes"', glint: 'rays', ink: 'rgba(20,140,132,.8)' },
-  { id: 'noir', bg: '#0c0a0f', stone: [255, 118, 178], dark: [70, 10, 40], clear: false,
+  { id: 'noir', name: 'Noir', cam: { opacity: .28, blend: 'luminosity', filter: 'none' }, grain: 0, ui: 'dark',
+    swatch: 'radial-gradient(circle, #ff76b2 0 26%, transparent 30%), #0c0a0f', bg: '#0c0a0f', stone: [255, 118, 178], dark: [70, 10, 40], clear: false,
     shadow: 'rgba(0,0,0,.7)', mode: 'line', font: '"Great Vibes"', glint: 'tiny', ink: 'rgba(255,150,200,.85)' },
+  { id: 'mirror', name: 'Mirror', cam: { opacity: 1, blend: 'normal', filter: 'saturate(1.08) contrast(1.04) brightness(1.03)' }, grain: 0, ui: 'dark',
+    swatch: 'radial-gradient(circle, #fff 0 26%, transparent 30%), linear-gradient(135deg, #e3c9b4, #8e9fb6)',
+    bg: '#1c1c1e', stone: [228, 232, 240], dark: [36, 40, 56], clear: true,
+    shadow: 'rgba(0,0,0,.5)', mode: 'line', font: '"Great Vibes"', glint: 'tiny', ink: 'rgba(255,255,255,.9)' },
+  { id: 'mono', name: 'Mono', cam: { opacity: 1, blend: 'normal', filter: 'grayscale(1) contrast(1.28) brightness(.82)' }, grain: .32, ui: 'dark',
+    swatch: 'radial-gradient(circle, #f2f2f2 0 26%, transparent 30%), linear-gradient(135deg, #5a5a5a, #111)',
+    bg: '#0e0e0e', stone: [218, 220, 226], dark: [22, 22, 26], clear: true,
+    shadow: 'rgba(0,0,0,.65)', mode: 'line', font: '"Great Vibes"', glint: 'tiny', ink: 'rgba(255,255,255,.85)' },
 ];
 let theme = THEMES[0];
 
@@ -79,7 +130,12 @@ function getNoise() {
 function paintBackground() {
   const c = bctx, r = rng(42);
   document.body.style.background = theme.bg;
-  document.body.style.setProperty('--cam', theme.id === 'lucky' ? .4 : theme.id === 'noir' ? .45 : .6);
+  const bs = document.body.style;
+  bs.setProperty('--cam', theme.cam.opacity);
+  bs.setProperty('--cam-blend', theme.cam.blend);
+  bs.setProperty('--cam-filter', theme.cam.filter);
+  bs.setProperty('--grain', theme.grain);
+  document.body.classList.toggle('light-ui', theme.ui === 'light');
   c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   c.fillStyle = theme.bg; c.fillRect(0, 0, W, H);
   // soft mottling
@@ -734,13 +790,53 @@ function undo() {
 function save() {
   const out = document.createElement('canvas'); out.width = W * DPR; out.height = H * DPR;
   const c = out.getContext('2d');
-  c.drawImage(bgCv, 0, 0); c.drawImage(gemsCv, 0, 0); c.drawImage(fxCv, 0, 0);
+  c.drawImage(bgCv, 0, 0);
+  if (video.classList.contains('on') && video.videoWidth) {
+    // the camera image, mirrored and with the filter's look
+    const vw = video.videoWidth, vh = video.videoHeight, sc = Math.max(out.width / vw, out.height / vh);
+    c.save();
+    c.globalAlpha = theme.cam.opacity; c.globalCompositeOperation = theme.cam.blend === 'normal' ? 'source-over' : theme.cam.blend;
+    c.filter = theme.cam.filter;
+    c.translate(out.width, 0); c.scale(-1, 1);
+    c.drawImage(video, (out.width - vw * sc) / 2, (out.height - vh * sc) / 2, vw * sc, vh * sc);
+    c.restore();
+  }
+  if (theme.grain) { c.save(); c.globalAlpha = theme.grain * .5; c.globalCompositeOperation = 'overlay'; c.fillStyle = c.createPattern(getNoise(), 'repeat'); c.fillRect(0, 0, out.width, out.height); c.restore(); }
+  c.drawImage(gemsCv, 0, 0); c.drawImage(fxCv, 0, 0);
   const a = document.createElement('a'); a.download = 'bedazzled.png'; a.href = out.toDataURL('image/png'); a.click();
 }
 function setTheme(t) {
   theme = t;
   spriteCache.clear(); paintBackground(); redrawAll(); scheduleText(0);
+  syncFilters(true);
 }
+
+/* ---------- filter switcher ---------- */
+const filtersEl = document.getElementById('filters'), pillEl = document.getElementById('pill'), capEl = document.getElementById('cap');
+for (const t of THEMES) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.style.background = t.swatch; b.title = t.name; b.setAttribute('aria-label', t.name);
+  b.addEventListener('click', () => { if (theme !== t) setTheme(t); });
+  b.addEventListener('pointerenter', () => { capEl.textContent = t.name; });
+  b.addEventListener('pointerleave', () => { capEl.textContent = theme.name; });
+  pillEl.appendChild(b);
+}
+filtersEl.addEventListener('pointerup', () => { if (!coarse) setTimeout(() => textIn.focus({ preventScroll: true }), 0); });
+let idleTimer = 0, capTimer = 0;
+function wake() {
+  filtersEl.classList.remove('idle');
+  clearTimeout(idleTimer); idleTimer = setTimeout(() => filtersEl.classList.add('idle'), 2600);
+}
+function syncFilters(announce) {
+  [...pillEl.children].forEach((b, i) => b.setAttribute('aria-pressed', THEMES[i] === theme));
+  capEl.textContent = theme.name;
+  if (announce) {
+    filtersEl.classList.add('show'); wake();
+    clearTimeout(capTimer); capTimer = setTimeout(() => filtersEl.classList.remove('show'), 1400);
+  }
+}
+window.addEventListener('pointermove', wake, { passive: true });
+window.addEventListener('pointerdown', wake, { passive: true });
 
 textIn.addEventListener('input', () => scheduleText());
 window.addEventListener('keydown', e => {
@@ -756,8 +852,10 @@ window.addEventListener('keydown', e => {
 // pick theme from the URL: ?theme=lucky
 const want = new URLSearchParams(location.search).get('theme');
 theme = THEMES.find(t => t.id === want) || THEMES[0];
+document.getElementById('grain').style.backgroundImage = `url(${getNoise().toDataURL()})`;
 window.addEventListener('resize', resize);
 resize();
+syncFilters(false); wake();
 requestAnimationFrame(frame);
 if (!coarse) textIn.focus({ preventScroll: true });
 textIn.setSelectionRange(textIn.value.length, textIn.value.length);

@@ -34,7 +34,8 @@ Deploys as-is to GitHub Pages, Netlify or Vercel.
 
 A blank page, no UI, no starter text. Type and the words appear in rhinestones. Draw in the air with a hand, or with the mouse.
 
-- Type to write · Enter for a new line · `Tab` to switch theme (`?theme=stella|lucky|noir`)
+- Filters: Stella, Lucky, Noir, Mirror (your camera in full colour), Mono (black-and-white film). Switch with the small dots at the bottom (they fade out when idle) or `Tab`; `?theme=mirror` opens one directly
+- Type to write · Enter for a new line
 - ☝️ index finger only → draw · ✌️ / open palm → move · 🖐 open palm swiped fast sideways → wipe everything · ✊ fist for 1.5 s → clear
 - 🙌 hold both hands open for a moment → stones rain from your fingertips and gather into *in Seattle* (`?spell=...` to change the word; `?debug` shows what each hand is doing)
 - `Esc` clear · `⌘/Ctrl+Z` undo the last drawn stroke · `⌘/Ctrl+S` save PNG · `` ` `` show/hide the camera feed
