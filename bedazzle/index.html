@@ -544,6 +544,9 @@ function toScreen(p) {
 // finger wiggle per hand: fingertips going back and forth relative to the palm.
 // For each tip over the last WIGGLE_MS: A = how far it ranged, L = total path travelled.
 // A wiggle covers ground both ways (L well above A); jitter is tiny, turning the hand is one-way.
+const FINGERS = [[8, 5], [12, 9], [16, 13], [20, 17]];
+// swing needed per signal: sideways, along palm, depth (noisier), bend
+const SWING_AXES = [.18, .18, .26, .14];
 const WIGGLE_MS = 800, SWING = .2, SWINGS_NEEDED = 3, HOT_TIPS = 2, SPRINKLE_HOLD_MS = 150;
 // count back-and-forth swings bigger than h (zig-zag with hysteresis)
 function swings(vals, h) {
@@ -568,19 +571,22 @@ function detectSprinkle(res, now) {
     const ox = (lm[5].x + lm[9].x + lm[13].x + lm[17].x) / 4, oy = (lm[5].y + lm[9].y + lm[13].y + lm[17].y) / 4; // knuckle centre
     const ux0 = (ox - lm[0].x) * ar, uy0 = oy - lm[0].y;
     const size = Math.max(1e-4, Math.hypot(ux0, uy0)), ux = ux0 / size, uy = uy0 / size;
-    const raw = [4, 8, 12, 16, 20].map(t => {
-      const dx = (lm[t].x - ox) * ar, dy = lm[t].y - oy;
-      return [(dx * -uy + dy * ux) / size, (dx * ux + dy * uy) / size];
+    // the four fingers (no thumb), each relative to its own knuckle, in 3D:
+    // [sideways, along the palm, toward/away from camera, how bent (tip→knuckle length)]
+    const raw = FINGERS.map(([t, m]) => {
+      const dx = (lm[t].x - lm[m].x) * ar, dy = lm[t].y - lm[m].y, dz = (lm[t].z - lm[m].z) * ar;
+      return [(dx * -uy + dy * ux) / size, (dx * ux + dy * uy) / size, dz / size, Math.hypot(dx, dy, dz) / size];
     });
     const w = wiggle.get(key) || { hist: [], sm: null };
     // light smoothing so tracking jitter doesn't look like wiggling
-    w.sm = w.sm ? w.sm.map((p, j) => [p[0] + (raw[j][0] - p[0]) * .55, p[1] + (raw[j][1] - p[1]) * .55]) : raw;
+    w.sm = w.sm ? w.sm.map((p, j) => p.map((v, a) => v + (raw[j][a] - v) * .55)) : raw;
     const rel = w.sm;
     w.hist.push({ t: now, rel });
     while (w.hist.length && now - w.hist[0].t > WIGGLE_MS) w.hist.shift();
     let hotTips = 0, maxA = 0;
-    if (w.hist.length >= 5) for (let j = 0; j < 5; j++) {
-      const n = Math.max(swings(w.hist.map(h => h.rel[j][0]), SWING), swings(w.hist.map(h => h.rel[j][1]), SWING));
+    if (w.hist.length >= 5) for (let j = 0; j < FINGERS.length; j++) {
+      let n = 0;
+      for (let a = 0; a < 4; a++) n = Math.max(n, swings(w.hist.map(h => h.rel[j][a]), SWING_AXES[a]));
       maxA = Math.max(maxA, n);
       if (n >= SWINGS_NEEDED) hotTips++;
     }
@@ -588,7 +594,7 @@ function detectSprinkle(res, now) {
     wiggle.set(key, w);
     if (hotTips >= HOT_TIPS) {
       anyHot = true;
-      for (const t of [4, 8, 12, 16, 20]) tips.push(toScreen(lm[t]));
+      for (const t of [8, 12, 16, 20]) tips.push(toScreen(lm[t]));
     }
   });
   for (const k of [...wiggle.keys()]) if (!keys.has(k)) wiggle.delete(k);
@@ -704,7 +710,7 @@ function frame(now) {
   if (DEBUG) {
     fctx.fillStyle = theme.ink; fctx.font = '12px ui-monospace, monospace';
     let y = 18;
-    for (const [k, w] of wiggle) { fctx.fillText(`${k}: tips wiggling ${w.hotTips}/5 (need ${HOT_TIPS}) · most swings ${w.maxA} (need ${SWINGS_NEEDED})`, 12, y); y += 16; }
+    for (const [k, w] of wiggle) { fctx.fillText(`${k}: fingers wiggling ${w.hotTips}/4 (need ${HOT_TIPS}) · most swings ${w.maxA} (need ${SWINGS_NEEDED})`, 12, y); y += 16; }
     fctx.fillText(`sprinkle ${sprinkle.active ? 'ON' : 'off'} · falling ${falling.length} · ${spell ? spell.next + '/' + spell.targets.length : '-'}`, 12, y);
   }
 
