@@ -626,11 +626,11 @@ function detectSprinkle(res, now) {
     if (!sprinkle.fired && now - sprinkle.since >= OPEN_HOLD_MS) { sprinkle.fired = true; revealSpell(); }
   } else { sprinkle.since = 0; sprinkle.fired = false; }
 }
-// MediaPipe labels hands as if the picture were mirrored (selfie view). We give it the raw camera
-// image, so your right hand comes back labelled "Left". ?pen=left uses the left hand instead.
+// The hand labels from MediaPipe Tasks match your own hands as-is (checked on a real camera:
+// your right hand comes back "Right"). ?pen=left uses the left hand instead.
 const PEN = params.get('pen') === 'left' ? 'left' : 'right';
-const PEN_LABEL = PEN === 'right' ? 'Left' : 'Right';
-const yourSide = label => label === 'Left' ? 'right' : label === 'Right' ? 'left' : label;
+const PEN_LABEL = PEN === 'right' ? 'Right' : 'Left';
+const yourSide = label => label === 'Right' ? 'right' : label === 'Left' ? 'left' : label;
 const DRAW_ON_FRAMES = 2, DRAW_OFF_FRAMES = 6, LOST_GRACE_MS = 320, FIST_MS = 1500;
 function trackHand(now) {
   if (hand.present && now - hand.seen > LOST_GRACE_MS) {
